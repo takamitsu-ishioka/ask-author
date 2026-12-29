@@ -13,12 +13,12 @@
 <div id="top"><img src="/icon.png" alt=""><div id="say"></div><button id="break"></button></div><div id="limit" hidden><span id="count"></span><button id="free"></button></div><div id="bad"></div>
 <div id="rest"><img src="/icon.png" alt=""><p id="calm"></p></div>
 <div id="card" hidden><div id="ask"></div><div id="sub" class="cap"></div>
-<div id="choose"><button id="own" class="main"></button><button id="think"></button><button id="no"></button></div>
+<div id="choose"><button id="own" class="main"></button><button id="school"></button><button id="think"></button><button id="no"></button></div>
 <div id="write" hidden><div id="mic" class="cap"></div><textarea id="text" rows="5" placeholder="話すと、ここに文字が出ます。手でも書けます"></textarea><div id="half" class="half"></div><button id="talk" class="talk"></button><button id="send" class="main"></button><button id="back"></button></div></div>
 <div id="talks" hidden><div class="cap">記者とのやり取り（新しい順）</div><div id="list"></div></div>
 <script src="/shared.js"></script><script>
 const $=(i)=>document.getElementById(i);let now=null,s=null,mode="",texts={},began=0; // mode: "own" or "draft"; each keeps its own words
-label($("own"),"mic","私が答える");label($("think"),"ghost","Ghost に案を出してもらう");label($("no"),"no","答えない");label($("send"),"send","送る");label($("back"),"back","戻る");
+label($("own"),"mic","私が答える");label($("school"),"teach","demo ghost に教える");label($("think"),"ghost","Ghost に案を出してもらう");label($("no"),"no","答えない");label($("send"),"send","送る");label($("back"),"back","戻る");
 const v=voice($("text"),$("half"),$("talk"),$("mic"),"止まっています。声は Chrome（Google）が文字にします");
 const post=async(p,o)=>{$("bad").textContent="";try{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)});if(!r.ok)$("bad").textContent=r.status===409?"この質問は、もう終わっています":"送れませんでした。もう一度押してください";return r.ok;}catch(e){$("bad").textContent="送れませんでした。もう一度押してください";return false;}finally{look();}};
 function show(){
@@ -27,11 +27,11 @@ function show(){
   $("calm").textContent=s.break?"休憩中です。山田さんの判断が要る質問には「いま山田は手が離せません」と答えています":"この画面を開いている間、Ghost が知らないことが、ここに届きます";
   if(!s.waiting.some((w)=>w.id===now)){now=s.waiting.length?s.waiting[0].id:null;v.clear();texts={};mode="";$("write").hidden=true;$("choose").hidden=false;} // the one on the screen stays there until it is done
   const w=s.waiting.find((w)=>w.id===now);$("card").hidden=!w;$("rest").hidden=!!w;if(!w)return;
-  $("ask").textContent=w.question;$("sub").textContent=`${w.seconds} 秒前から待っています。急がなくて大丈夫です`;
+  $("ask").textContent=w.question;$("sub").textContent=`${w.seconds} 秒前から待っています。${w.notice?"記者には「教えています」と伝えてあります":"急がなくて大丈夫です"}`;
   if(mode!=="draft"||texts.ready)return;const wait=!w.asked||w.draft===null;$("text").hidden=$("send").hidden=wait;$("talk").hidden=wait||!v.able;
   if(wait)$("mic").textContent=`Ghost が考えています（${Math.floor((Date.now()-began)/1000)} 秒）`;else{texts.ready=true;$("text").value=w.draft;$("mic").textContent=w.draft?"Ghost の案です。手でも声でも直せます":"Ghost は案を出せませんでした。ここに書くか、「戻る」を押してください";}
 }
-const WHO={ghost:"Ghost",author:"私",declined:"私",busy:"返事をしていません",asking:"待っています"},opened=new Set();let drawn="";
+const WHO={ghost:"Ghost",author:"私",taught:"教えた Ghost",declined:"私",busy:"返事をしていません",asking:"待っています"},opened=new Set();let drawn="";
 function talks(){const t=s.talk.filter((x)=>x.id!==now).reverse(),k=JSON.stringify(t);$("talks").hidden=!t.length;if(t.length)$("rest").hidden=true;if(k===drawn)return;drawn=k; // drawn again only when something was said
   $("list").replaceChildren(...t.map((x)=>{const d=document.createElement("div"),q=document.createElement("b"),a=document.createElement("div"),w=document.createElement("i");d.className="one";q.textContent=x.question;w.textContent=WHO[x.state];a.className="ans"+(x.state==="ghost"?"":" mine")+(opened.has(x.id)?" open":"");const t=document.createElement("span");rich(t,x.answer);a.append(w,t);a.onclick=()=>{a.classList.toggle("open")?opened.add(x.id):opened.delete(x.id);};d.append(q,a);return d;}));}
 async function look(){try{s=await(await fetch("/state?tab="+TAB)).json();show();talks();}catch(e){$("say").textContent="手元のプログラムが止まっています";}}
@@ -39,6 +39,7 @@ const TAB=Array.from(crypto.getRandomValues(new Uint8Array(4)),(b)=>b.toString(1
 $("break").onclick=()=>post("/break",{on:!s.break});$("free").onclick=()=>post("/limit",{free:!s.limit.free});$("no").onclick=()=>post("/answer",{id:now,text:"",how:"declined"});
 const open=(m)=>{mode=m;$("text").value=texts[m]||"";$("text").hidden=$("send").hidden=false;$("write").className=m;$("choose").hidden=true;$("write").hidden=false;};
 $("own").onclick=()=>{open("own");if(v.able)v.start();else $("text").focus();};
+$("school").onclick=()=>{window.open("/teach#"+now,"teach");post("/notice",{id:now});}; // the tab first: a browser opens it only right after the touch
 $("think").onclick=async()=>{open("draft");v.stop();if(texts.ready&&texts.draft)return;texts.ready=false;began=Date.now();$("text").hidden=$("send").hidden=$("talk").hidden=true;$("mic").textContent="Ghost が考えています（0 秒）";const id=now;if(!await post("/draft",{id})&&now===id)$("back").onclick();};
 $("back").onclick=()=>{v.stop();texts[mode]=$("text").value;mode="";$("choose").hidden=false;$("write").hidden=true;};$("send").onclick=()=>{v.stop();const t=$("text").value.trim();if(t)post("/answer",{id:now,text:t,how:mode});};
 look();setInterval(look,1000);

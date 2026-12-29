@@ -6,10 +6,11 @@ port, answer_cmd, token_file, record, page = int(sys.argv[1]), sys.argv[2], sys.
 EACH, ALL = int(sys.argv[6]), int(sys.argv[7])
 TAUGHT = sys.argv[8]
 TOKEN = open(token_file).read().strip()
-BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_visitor.png", "image/png")}
+BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_visitor.png", "image/png"), "/icon_author.png": ("icon_author.png", "image/png")}
 MARK = re.compile(r"\s*\[\[ask_author\]\]\s*$")
 LOCK, items, author = threading.Lock(), {}, {"until": 0}  # monotonic: the clock of a PC can jump back
 BUSY = "いま山田は手が離せません"
+TEACHING = "いま、demo ghost に教えています。2～3分お待ちください"
 count = {"day": "", "by": {}, "all": 0, "free": False, "stopped": False}  # questions of today; free: the author took the limit off
 
 
@@ -69,14 +70,14 @@ class Front(BaseHTTPRequestHandler):
         if m:  # only the browser that asked knows this number
             with LOCK:
                 here(); i = items.get(m[1])
-                return self.give(200, {"state": i["state"], "answer": i["answer"], "seconds": int(time.monotonic() - i["at"])}) if i else self.give(404, {})
+                return self.give(200, {"state": i["state"], "answer": i["answer"], "notice": TEACHING if i.get("notice") else "", "seconds": int(time.monotonic() - i["at"])}) if i else self.give(404, {})
         if self.path == "/home/waiting":
             if not self.home():
                 return self.give(403, {})
             with LOCK:
                 author["until"] = time.monotonic() + 10 if self.headers.get("X-Author-Open") == "1" else 0
                 today(); here()
-                return self.give(200, {"limit": {"free": count["free"], "stopped": count["stopped"], "used": max(count["by"].values(), default=0), "each": EACH, "used_all": count["all"], "all": ALL}, "waiting": [{"id": k, "question": i["question"], "seconds": int(time.monotonic() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
+                return self.give(200, {"limit": {"free": count["free"], "stopped": count["stopped"], "used": max(count["by"].values(), default=0), "each": EACH, "used_all": count["all"], "all": ALL}, "waiting": [{"id": k, "notice": bool(i.get("notice")), "question": i["question"], "seconds": int(time.monotonic() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
                                        # all that was said, also what the Ghost answered by itself; the newest 50
                                        "talk": [{"id": k, "question": i["question"], "state": i["state"], "answer": i["answer"]} for k, i in items.items()][-50:]})
         self.give(404, {})
@@ -92,13 +93,20 @@ class Front(BaseHTTPRequestHandler):
                         return self.give(409, {})
                     count.update(free=o["free"], stopped=False)
                 return self.give(200, {"free": o["free"]})
+            if self.path == "/home/notice" and o:  # he goes to teach the Ghost; the visitor is told and goes on waiting
+                with LOCK:
+                    i = items.get(str(o.get("id")))
+                    if not i or i["state"] != "asking":
+                        return self.give(409, {})
+                    i["notice"] = True
+                return self.give(200, {})
             if self.path == "/home/answer" and o and isinstance(o.get("text"), str):
                 with LOCK:
                     i = items.get(str(o.get("id")))
                     if not i or i["state"] != "asking":
                         return self.give(409, {})
                     t = o["text"].strip()
-                    i.update(state="author" if t else "declined", answer=t or "この質問には、作者は答えません。")
+                    i.update(state="declined" if not t else "taught" if o.get("how") == "taught" else "author", answer=t or "この質問には、作者は答えません。")
                 keep({"op": i["state"], "question": i["question"], "answer": i["answer"], "how": str(o.get("how"))[:20]})
                 return self.give(200, {})
             return self.give(400, {})
