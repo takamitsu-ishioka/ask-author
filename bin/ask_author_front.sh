@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# What the visitor sees: a question goes to <answer_command> (stdin to stdout). When its answer ends with [[ask_author]] and
+# an interview is on, the visitor waits while the author is asked. Otherwise the answer is shown as it is.
+# It cannot call the author's PC. ask_author_desk.sh comes with the token in <token_file> and gets the questions.
+# What the author answered is added to <record_file>, one JSON a line. Prototype: listens on 127.0.0.1 only.
+set -euo pipefail
+NAME="$(basename "${BASH_SOURCE[0]}")"; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+usage() { { echo "$NAME: $1"; echo "usage: $NAME <port> <answer_command> <token_file> <record_file>"; echo "example: $NAME 18801 tests/stub_answer.sh _token _answers.jsonl"; awk 'NR==1{next} /^#/{sub(/^# ?/, ""); print; next} {exit}' "${BASH_SOURCE[0]}"; } >&2; exit 2; }
+[ "$#" -eq 4 ] || usage "Wrong number of arguments"
+[[ "$1" =~ ^[0-9]+$ ]] || usage "Not a port: $1"
+[ -x "$2" ] || usage "Not a program: $2"
+[ -s "$3" ] || usage "No token in $3. Make one: (umask 077; openssl rand -hex 16 > $3)"
+echo "$NAME: http://127.0.0.1:$1/ (visitor); answers: $2; record: $4" >&2
+exec python3 "$HERE/ask_author_front.py" "$1" "$(realpath "$2")" "$3" "$4" "$HERE/visitor.html"
