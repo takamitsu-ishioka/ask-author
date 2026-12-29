@@ -12,9 +12,9 @@ usage() { { echo "$NAME: $1"; echo "usage: $NAME answer|draft <ghost_dir> <perso
 [ -d "$4" ] || usage "No material: $4"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 cp -r "$4" "$T/m"; mkdir "$T/m/zz_author"; cp "$HERE/ghost_rules.md" "$T/m/zz_author/rules.md" # zz: after the rest
-python3 "$HERE/ask_author_ghost.py" taught "$8" >"$T/m/zz_author/taught.md"
+[ -e "$8" ] || : >>"$8"; "$HOME/ghost/bin/ghost_taught_print.sh" <"$8" >"$T/m/zz_author/taught.md" # the same text that the standard Ghost reads
 { [ "$1" = answer ] || printf '【答えの案】'; cat; } >"$T/q"
 code=0; "$2/bin/ghost_public_answer.sh" "$3" "$T/m" "$5" "$6" "$9" "訪問者" <"$T/q" >"$T/a" 2>"$T/e" || code=$?
 { printf '%s %s exit=%s ' "$(date '+%F %T')" "$1" "$code"; grep -o 'usage: .*' "$T/e" || echo "no usage"; } >>"$7"
 [ "$code" = 0 ] || { cat "$T/e" >&2; exit "$code"; }
-python3 "$HERE/ask_author_ghost.py" answer "$1" <"$T/a"
+python3 "$HERE/ask_author_ghost.py" "$1" <"$T/a"
