@@ -1,5 +1,5 @@
 """The author's side. Not to be called by itself; see ask_author_desk.sh."""
-import json, os, re, subprocess, sys, threading, time, urllib.request, urllib.error
+import json, os, re, secrets, subprocess, sys, threading, time, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port, front, token_file, draft_cmd, page = int(sys.argv[1]), sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4], sys.argv[5]
@@ -12,13 +12,13 @@ drafts, state = {}, {"waiting": [], "talk": [], "limit": None, "break": False, "
 
 
 def call(path, o=None):
-    r = urllib.request.Request(front + path, None if o is None else json.dumps(o).encode(), {"X-Home-Token": TOKEN, "X-Author-Open": "1" if not state["break"] and any(time.time() - t < SILENT for t in list(TABS.values())) else "0", "Content-Type": "application/json"})
+    r = urllib.request.Request(front + path, None if o is None else json.dumps(o).encode(), {"X-Home-Token": TOKEN, "X-Author-Open": "1" if not state["break"] and any(time.monotonic() - t < SILENT for t in list(TABS.values())) else "0", "Content-Type": "application/json"})
     with urllib.request.urlopen(r, timeout=10) as a:
         return json.load(a)
 
 
 def draft(k, question):  # this program sees the question only: it has no tools and nothing private to give away
-    r = subprocess.run([draft_cmd], input=question, capture_output=True, text=True)
+    r = subprocess.run([draft_cmd, taught_file, "ext-" + secrets.token_hex(8)], input=question, capture_output=True, text=True)
     drafts[k] = r.stdout.strip() if r.returncode == 0 else ""
 
 
@@ -59,7 +59,7 @@ class Desk(BaseHTTPRequestHandler):
             return self.give(200, open(os.path.join(os.path.dirname(page), name), "rb").read(), kind)
         m = re.fullmatch(r"/state\?tab=([0-9a-f]{8})", self.path)
         if m:
-            TABS[m[1]] = time.time()
+            TABS[m[1]] = time.monotonic()
             return self.give(200, {**state, "waiting": [{**w, "asked": w["id"] in drafts, "draft": drafts.get(w["id"])} for w in state["waiting"]]})
         if self.path == "/taught":
             got = taught(); missed = [t["question"] for t in state["talk"] if t["state"] in ("busy", "declined") and t["question"] not in got]
@@ -74,7 +74,7 @@ class Desk(BaseHTTPRequestHandler):
             o = json.loads(self.rfile.read(n))
             if self.path == "/closed":  # not at once: when he only loads the page again, the next one speaks within these 5 seconds
                 if isinstance(o, dict) and o.get("tab") in TABS:
-                    TABS[o["tab"]] = time.time() - SILENT + 5
+                    TABS[o["tab"]] = time.monotonic() - SILENT + 5
                 return self.give(200, {})
             if self.path == "/break":  # his page is open, but he does not want to be asked; until he says so again
                 if not isinstance(o, dict) or type(o.get("on")) is not bool:
@@ -86,7 +86,7 @@ class Desk(BaseHTTPRequestHandler):
                 if not isinstance(q, str) or not q.strip() or len(q) > 2000:
                     return self.give(400, {})
                 if self.path == "/try":
-                    r = subprocess.run([ghost_cmd, taught_file], input=q.strip(), capture_output=True, text=True)
+                    r = subprocess.run([ghost_cmd, taught_file, "ext-" + secrets.token_hex(8)], input=q.strip(), capture_output=True, text=True)
                     return self.give(502, {}) if r.returncode else self.give(200, {"answer": MARK.sub("", r.stdout).strip(), "knows": not MARK.search(r.stdout)})
                 if not isinstance(o.get("answer"), str) or len(o["answer"]) > 4000:
                     return self.give(400, {})

@@ -18,13 +18,14 @@ form{padding-bottom:18px}.row{display:flex;gap:10px;margin-top:10px}.row .main{m
 <div id="log"><div class="hello" id="hello"><b>作者の分身が、お答えします。</b>知らないことは、作者に聞きます。</div></div>
 <form id="f"><div class="half" id="half"></div><textarea id="text" rows="2" maxlength="2000" placeholder="質問を、書くか話してください" autofocus></textarea><div class="row"><button type="button" id="talk" class="talk"></button><button id="ask" class="main">聞く</button></div><div id="mic" class="cap"></div></form>
 <script src="/shared.js"></script><script>
+const TALK=Array.from(crypto.getRandomValues(new Uint8Array(8)),(b)=>b.toString(16).padStart(2,"0")).join("");
 const $=(i)=>document.getElementById(i),el=(c,t,to)=>{const d=document.createElement("div");d.className=c;d.textContent=t||"";to.append(d);return d;},low=()=>{$("log").scrollTop=$("log").scrollHeight;};
 label($("ask"),"send","聞く");const v=voice($("text"),$("half"),$("talk"),$("mic"),"声は Chrome（Google）が文字にします。送るのは「聞く」を押したときです");
 $("text").onkeydown=(e)=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();$("f").requestSubmit();}};
 $("f").onsubmit=async(e)=>{e.preventDefault();v.stop();const q=$("text").value.trim();if(!q)return;v.clear();$("hello").hidden=true;el("q",q,$("log"));
-  const a=el("a","",$("log")),i=new Image();i.src="/icon.png";i.alt="";a.append(i);const s=el("say","考えています",a);low();
-  let id;try{const r=await fetch("/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q})});if(r.status===429){s.textContent="今日の質問は、ここまでです。また明日、聞いてください";return;}if(!r.ok)throw 0;id=(await r.json()).id;}catch(x){s.textContent="いまは答えられません。もう一度聞いてください";return;}
+  const a=el("a","",$("log")),i=new Image();i.src="/icon.png";i.alt="";a.append(i);const s=el("say","考えています",a),began=Date.now(),tick=setInterval(()=>{s.textContent=`考えています（${Math.floor((Date.now()-began)/1000)} 秒）`;},1000);low();
+  let id;try{const r=await fetch("/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,talk:TALK})});if(r.status===429){s.textContent="今日の質問は、ここまでです。また明日、聞いてください";return;}if(!r.ok)throw 0;id=(await r.json()).id;}catch(x){s.textContent="いまは答えられません。もう一度聞いてください";return;}finally{clearInterval(tick);}
   let sec=null;const look=async()=>{let w=null;try{const r=await fetch("/wait/"+id);if(r.status===404){a.className="a";s.textContent="答えを受け取れませんでした。もう一度聞いてください";return;}w=await r.json();}catch(x){}
     if(!w||w.state==="asking"){if(w){if(!sec){a.className="a asking";s.textContent="私の資料には書いてありません。作者に聞いています。";const y=el("way","",s);y.innerHTML="<span>Ghost</span><i></i><span>作者</span><b></b>";sec=y.lastChild;low();}sec.textContent=w.seconds+" 秒";}return setTimeout(look,1000);}
-    a.className="a";s.textContent=w.answer;if(w.state==="author"||w.state==="declined"){a.className="a author";const b=document.createElement("div");b.className="by";b.innerHTML=sign("check");b.append("作者に確かめました");s.prepend(b);}low();};look();};
+    a.className="a";rich(s,w.answer);if(w.state==="author"||w.state==="declined"){a.className="a author";const b=document.createElement("div");b.className="by";b.innerHTML=sign("check");b.append("作者に確かめました");s.prepend(b);}low();};look();};
 </script></html>

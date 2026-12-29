@@ -8,7 +8,7 @@ TAUGHT = sys.argv[8]
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_visitor.png", "image/png")}
 MARK = re.compile(r"\s*\[\[ask_author\]\]\s*$")
-LOCK, items, author = threading.Lock(), {}, {"until": 0}
+LOCK, items, author = threading.Lock(), {}, {"until": 0}  # monotonic: the clock of a PC can jump back
 BUSY = "いま山田は手が離せません"
 count = {"day": "", "by": {}, "all": 0, "free": False, "stopped": False}  # questions of today; free: the author took the limit off
 
@@ -25,7 +25,7 @@ def keep(o):
 
 def here():
     """Is the author's page open? His PC says so every second; when it is silent (closed, asleep, cut off), he is not here."""
-    if time.time() < author["until"]:
+    if time.monotonic() < author["until"]:
         return True
     count["free"] = False  # the limit is off only while he looks
     for i in items.values():
@@ -69,14 +69,14 @@ class Front(BaseHTTPRequestHandler):
         if m:  # only the browser that asked knows this number
             with LOCK:
                 here(); i = items.get(m[1])
-                return self.give(200, {"state": i["state"], "answer": i["answer"], "seconds": int(time.time() - i["at"])}) if i else self.give(404, {})
+                return self.give(200, {"state": i["state"], "answer": i["answer"], "seconds": int(time.monotonic() - i["at"])}) if i else self.give(404, {})
         if self.path == "/home/waiting":
             if not self.home():
                 return self.give(403, {})
             with LOCK:
-                author["until"] = time.time() + 10 if self.headers.get("X-Author-Open") == "1" else 0
+                author["until"] = time.monotonic() + 10 if self.headers.get("X-Author-Open") == "1" else 0
                 today(); here()
-                return self.give(200, {"limit": {"free": count["free"], "stopped": count["stopped"], "used": max(count["by"].values(), default=0), "each": EACH, "used_all": count["all"], "all": ALL}, "waiting": [{"id": k, "question": i["question"], "seconds": int(time.time() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
+                return self.give(200, {"limit": {"free": count["free"], "stopped": count["stopped"], "used": max(count["by"].values(), default=0), "each": EACH, "used_all": count["all"], "all": ALL}, "waiting": [{"id": k, "question": i["question"], "seconds": int(time.monotonic() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
                                        # all that was said, also what the Ghost answered by itself; the newest 50
                                        "talk": [{"id": k, "question": i["question"], "state": i["state"], "answer": i["answer"]} for k, i in items.items()][-50:]})
         self.give(404, {})
@@ -105,6 +105,9 @@ class Front(BaseHTTPRequestHandler):
         q = o.get("question") if o and self.path == "/ask" else None
         if not isinstance(q, str) or not 0 < len(q.strip()) <= 2000:
             return self.give(400, {})
+        talk = o.get("talk")  # one page of one visitor: the Ghost remembers what was said there
+        if not isinstance(talk, str) or not re.fullmatch(r"[0-9a-f]{16}", talk):
+            talk = secrets.token_hex(8)
         who = self.client_address[0]
         with LOCK:
             today(); here()
@@ -114,7 +117,7 @@ class Front(BaseHTTPRequestHandler):
                     count["stopped"] = True
                     return self.give(429, {"each": EACH, "all": ALL})
                 count["by"][who] = count["by"].get(who, 0) + 1; count["all"] += 1
-        r = subprocess.run([answer_cmd, TAUGHT], input=q.strip(), capture_output=True, text=True)
+        r = subprocess.run([answer_cmd, TAUGHT, "ext-" + talk], input=q.strip(), capture_output=True, text=True)
         if r.returncode:
             with LOCK:
                 if counted and count["by"].get(who):  # not answered: not counted
@@ -122,7 +125,7 @@ class Front(BaseHTTPRequestHandler):
             return self.give(502, {})
         with LOCK:
             unknown, text = bool(MARK.search(r.stdout)), MARK.sub("", r.stdout).strip()
-            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "at": time.time(), "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
+            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "at": time.monotonic(), "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
             here()
             for old in list(items)[:-500]:
                 del items[old]

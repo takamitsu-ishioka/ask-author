@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
-# Try both sides together on this PC, without AI and without the internet. Takes no arguments. Its five parts have their own servers and run at the same time.
+# Try both sides together on this PC, without AI and without the internet. Takes no arguments. Its six parts have their own servers and run at the same time.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 if [ "${1:-}" = "" ]; then # start the parts, then show what each said
   O="$(mktemp -d)"; trap 'rm -rf "$O"' EXIT; Q=(); bad=0
-  for n in talk break limit cut teach; do "tests/$(basename "$0")" "$n" >"$O/$n" 2>&1 & Q+=($!); done
+  for n in talk break limit cut teach ghost; do "tests/$(basename "$0")" "$n" >"$O/$n" 2>&1 & Q+=($!); done
   for q in "${Q[@]}"; do wait "$q" || bad=1; done; cat "$O"/*; [ "$bad" = 0 ] && echo "all ok"; exit "$bad"
 fi
 T="$(mktemp -d)"; P=(); trap 'kill "${P[@]}" 2>/dev/null || true; rm -rf "$T"' EXIT
-port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
-F=$(port); D=$(port); (umask 077; openssl rand -hex 16 >"$T/token")
+# each part takes its ports from a range of its own: parts that start together must not get the same one
+port() { python3 -c '
+import random, socket, sys
+low = 21000 + 100 * "talk break limit cut teach ghost".split().index(sys.argv[1])
+for p in random.sample(range(low, low + 100), 100):
+    with socket.socket() as s:
+        try: s.bind(("127.0.0.1", p))
+        except OSError: continue
+    print(p); break' "$1"; }
+F=$(port "$1"); D=$(port "$1"); while [ "$D" = "$F" ]; do D=$(port "$1"); done; (umask 077; openssl rand -hex 16 >"$T/token")
 bin/ask_author_front.sh "$F" tests/stub_answer.sh "$T/token" "$T/rec" 10 30 "$T/taught" 2>/dev/null & P+=($!); bin/ask_author_desk.sh "$D" "http://127.0.0.1:$F" "$T/token" tests/stub_draft.sh tests/stub_answer.sh "$T/taught" 2>/dev/null & P+=($!); sleep 1.5
 is() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "NG   $1: $2, expected $3"; exit 1; fi; }
 J=(-H 'Content-Type: application/json'); get() { python3 -c 'import json,sys; o=json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"; }
@@ -74,6 +82,15 @@ is "he corrects it" "$(desk teach '{"question":"好きな酒は","answer":"泡�
 is "he takes it back" "$(desk teach '{"question":"好きな酒は","answer":""}') $(try 好きな酒は)" "200 [False, '資料には書いてありません。']"
 is "no limit for him, and visitors' questions are not used up" "$(for i in 1 2 3 4 5 6 7 8 9 10 11 12; do desk try '{"question":"料金は"}'; echo -n ' '; done | tr ' ' '\n' | sort | uniq -c | tr -s ' ' | tail -1) $(state 'o["limit"]["used"]')" " 12 200 2"
 is "nobody can teach through the visitor's side" "$(curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d '{"question":"a","answer":"b"}' "http://127.0.0.1:$F/teach")" 400
+;;
+ghost) # the way to the real Ghost, with a false one that shows what it was given
+mkdir -p "$T/g/bin" "$T/m"; echo 紹介 >"$T/m/index.md"; printf '%s\n' '{"question":"酒は","answer":"日本酒"}' '{"question":"酒は","answer":"泡盛"}' '{"question":"年は","answer":"秘密"}' '{"question":"年は","answer":""}' >"$T/t"
+printf '%s\n' '#!/usr/bin/env bash' 'q="$(cat)"; echo "usage: cost_usd~0.01" >&2; [ "$q" != 止まれ ] || exit 3; echo "$q|$(ls "$2" | tr "\n" " ")|$(grep -c 泡盛 "$2/zz_author/taught.md")$(grep -cE "日本酒|秘密" "$2/zz_author/taught.md")|$5"; echo; [ "$q" = 知ってる ] || echo "[[ask_author]]"; echo "[[audience:general]]"' >"$T/g/bin/ghost_public_answer.sh"; chmod +x "$T/g/bin/ghost_public_answer.sh"
+g() { echo "$2" | bin/ask_author_ghost.sh "$1" "$T/g" "$T/p" "$T/m" model "$T" "$T/u" "$T/t" ext-1 2>/dev/null | tr '\n' '/'; }
+is "it knows: the rules and only what is still taught are given" "$(g answer 知ってる)" "知ってる|index.md zz_author |10|ext-1/"
+is "it has to ask" "$(g answer 知らない | tail -c 16)" "/[[ask_author]]/"
+is "a draft never asks" "$(g draft 知らない)" "【答えの案】知らない|index.md zz_author |10|ext-1/"
+is "no money left: no answer, and the cost is noted" "$(g answer 止まれ)$(wc -l <"$T/u") $(tail -1 "$T/u" | grep -o 'exit=.*')" "4 exit=3 usage: cost_usd~0.01"
 ;;
 *) echo "no such part: $1" >&2; exit 2 ;;
 esac

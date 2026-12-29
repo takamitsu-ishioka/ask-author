@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What the visitor sees: a question goes to <answer_command> (stdin to stdout;
-# its one argument is <taught_file>, what the author taught: question and answer, one JSON a line, the last one counts). When its answer ends with [[ask_author]],
+# its arguments are <taught_file> and the id of the conversation; the file has what the author taught: question and answer, one JSON a line, the last one counts). When its answer ends with [[ask_author]],
 # the author has to decide: the visitor waits while he is asked, or, when his page is not open, is told that he is busy.
 # It cannot call the author's PC. ask_author_desk.sh comes with the token in <token_file> and gets the questions.
 # One visitor can ask <each> questions a day, all together <all>. The author can take the limit off while his page is open.
