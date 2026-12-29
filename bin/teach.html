@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>demo ghost に教える（試作）</title>
+<link rel="icon" href="/icon_teach.png"><link rel="stylesheet" href="/shared.css">
+<style>:root{--me:#5eead4}body{max-width:780px;margin:0 auto;padding:18px 20px 40px}
+header{display:flex;align-items:center;gap:14px}header img{width:52px;height:52px;border-radius:15px;box-shadow:0 8px 30px #2dd4bf55;animation:float 4s ease-in-out infinite}h1{font-size:21px;line-height:1.3;margin:0}
+form{margin-top:18px}.row{display:flex;gap:10px;margin-top:10px}.row .main{margin-left:auto;min-width:120px}
+.one{margin-top:18px;padding:16px 18px;border:1px solid var(--line);border-radius:20px;background:var(--card);animation:come .3s;overflow-wrap:anywhere}.one>b{display:block;font-size:19px}.ans{white-space:pre-wrap;margin-top:6px}.one .fix{margin-top:12px;padding:9px 14px;font-size:15px}.one textarea{margin-top:10px}.one .cap{margin-top:8px}
+.one.new{border-color:#5eead488;box-shadow:0 0 34px #2dd4bf24}h2{font-size:15px;color:var(--dim);margin:34px 0 0;font-weight:600}.line{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.line div{flex:1;min-width:0;overflow-wrap:anywhere}.line small{display:block;color:var(--dim);white-space:pre-wrap}.line button{padding:7px 12px;font-size:14px;flex:none}</style>
+<header><img src="/icon_teach.png" alt=""><div><h1>demo ghost に教える</h1><div class="cap">教えたことは、demo ghost が誰にでも話します。私的なことは書かないでください</div></div></header>
+<form id="f"><textarea id="text" rows="2" maxlength="2000" placeholder="demo ghost に、何でも聞いてみてください" autofocus></textarea><div class="half" id="half"></div><div class="row"><button type="button" id="talk" class="talk"></button><button id="ask" class="main"></button></div><div id="mic" class="cap"></div></form>
+<div id="log"></div><div id="missed"></div><div id="taught"></div>
+<script src="/shared.js"></script><script>
+const $=(i)=>document.getElementById(i),el=(t,c,x,to)=>{const d=document.createElement(t);if(c)d.className=c;if(x)d.textContent=x;to&&to.append(d);return d;};
+const post=async(p,o)=>{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)});if(!r.ok)throw r.status;return r.json();};
+label($("ask"),"send","聞く");const v=voice($("text"),$("half"),$("talk"),$("mic"),"声は Chrome（Google）が文字にします");
+$("text").onkeydown=(e)=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();$("f").requestSubmit();}};
+$("f").onsubmit=(e)=>{e.preventDefault();v.stop();const q=$("text").value.trim();if(q){v.clear();one(q);}};
+function one(q){const d=el("div","one");el("b","",q,d);const a=el("div","ans","",d),under=el("div","","",d);$("log").prepend(d);tryIt(d,q,a,under,false);d.scrollIntoView({block:"nearest"});}
+async function tryIt(d,q,a,under,again){under.replaceChildren();const began=Date.now(),say=()=>{a.textContent=`demo ghost が考えています（${Math.floor((Date.now()-began)/1000)} 秒）`;};say();const t=setInterval(say,1000);
+  let r;try{r=await post("/try",{question:q});}catch(x){a.textContent="答えを受け取れませんでした";const b=el("button","fix","",under);label(b,"send","もう一度聞く");b.onclick=()=>tryIt(d,q,a,under,again);return;}finally{clearInterval(t);}
+  a.textContent=r.answer;d.classList.toggle("new",again&&r.knows);if(again)el("div","cap",r.knows?"覚えました。いまの demo ghost の答えです":"教えましたが、まだ答えられません。書き方を変えてみてください",under);
+  const b=el("button","fix"+(r.knows?"":" main"),"",under);label(b,"pen",r.knows?"直して教える":"答えを教える");b.onclick=()=>teach(d,q,a,under,r.knows?r.answer:"");}
+function teach(d,q,a,under,first){under.replaceChildren();const t=el("textarea","","",under);t.rows=4;t.maxLength=4000;t.value=first;t.placeholder="demo ghost に言ってほしい答えを、書くか話してください";const h=el("div","half","",under),row=el("div","row","",under),m=el("button","talk","",row),no=el("button","","",row),ok=el("button","main","",row),note=el("div","cap","",under),w=voice(t,h,m,note,"声は Chrome（Google）が文字にします");label(no,"back","やめる");label(ok,"check","教える");t.focus();
+  no.onclick=()=>{w.stop();under.replaceChildren();const b=el("button","fix","",under);label(b,"pen","答えを教える");b.onclick=()=>teach(d,q,a,under,t.value);};
+  ok.onclick=async()=>{w.stop();const x=t.value.trim();if(!x)return;try{await post("/teach",{question:q,answer:x});}catch(e){note.textContent="教えられませんでした。もう一度押してください";return;}lists();tryIt(d,q,a,under,true);};}
+let drawn="";async function lists(){let o;try{o=await(await fetch("/taught")).json();}catch(e){return;}const k=JSON.stringify(o);if(k===drawn)return;drawn=k;
+  const put=(box,title,rows,make)=>{box.replaceChildren();if(!rows.length)return;el("h2","",title,box);rows.forEach((x)=>make(el("div","line","",box),x));};
+  put($("missed"),"あなたが答えていない質問",o.missed,(l,q)=>{el("div","",q,l);const b=el("button","","",l);label(b,"pen","教える");b.onclick=()=>one(q);});
+  put($("taught"),"教えたこと",o.taught,(l,x)=>{const c=el("div","",x.question,l);el("small","",x.answer,c);const b=el("button","","",l);label(b,"no","取り消す");b.onclick=async()=>{try{await post("/teach",{question:x.question,answer:""});}catch(e){}lists();};});}
+lists();setInterval(lists,3000);
+</script></html>

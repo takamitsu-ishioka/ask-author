@@ -1,5 +1,5 @@
 // Put before the page: a false server and a false voice. The result goes into <pre id="result">.
-const sent = []; let voiced = null, starts = 0, asked = 0; const st = { interview: true, trouble: "", talk: [], waiting: [{ id: "a", question: "なぜ?", seconds: 3, asked: false, draft: null }] };
+const sent = []; let voiced = null, starts = 0, asked = 0; const st = { limit: null, trouble: "", talk: [], waiting: [{ id: "a", question: "なぜ?", seconds: 3, asked: false, draft: null }] };
 window.fetch = async (p, o) => { if (o && p === "/draft") { asked++; Object.assign(st.waiting[0], { asked: true, draft: null }); } else if (o) { sent.push(JSON.parse(o.body)); st.waiting = []; } return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(st)) }; };
 window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { voiced = this; starts++; } abort() {} };
 const res = (...a) => ({ results: a.map(([t, f]) => Object.assign([{ transcript: t }], { isFinal: f })) }), nap = (n) => new Promise((r) => setTimeout(r, n));

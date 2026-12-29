@@ -1,15 +1,18 @@
 """The author's side. Not to be called by itself; see ask_author_desk.sh."""
-import json, os, subprocess, sys, threading, time, urllib.request, urllib.error
+import json, os, re, subprocess, sys, threading, time, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port, front, token_file, draft_cmd, page = int(sys.argv[1]), sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4], sys.argv[5]
+ghost_cmd, taught_file = sys.argv[6], sys.argv[7]
+MARK, KEEP = re.compile(r"\s*\[\[ask_author\]\]\s*$"), threading.Lock()
 TOKEN = open(token_file).read().strip()
-BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_author.png", "image/png")}
-drafts, state = {}, {"interview": False, "waiting": [], "talk": [], "limit": None, "trouble": "まだつながっていません"}
+BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_author.png", "image/png"), "/icon_teach.png": ("icon_teach.png", "image/png"), "/teach": ("teach.html", "text/html")}
+TABS, SILENT = {}, 90  # a tab in the background speaks once a minute only
+drafts, state = {}, {"waiting": [], "talk": [], "limit": None, "break": False, "trouble": "まだつながっていません"}
 
 
 def call(path, o=None):
-    r = urllib.request.Request(front + path, None if o is None else json.dumps(o).encode(), {"X-Home-Token": TOKEN, "Content-Type": "application/json"})
+    r = urllib.request.Request(front + path, None if o is None else json.dumps(o).encode(), {"X-Home-Token": TOKEN, "X-Author-Open": "1" if not state["break"] and any(time.time() - t < SILENT for t in list(TABS.values())) else "0", "Content-Type": "application/json"})
     with urllib.request.urlopen(r, timeout=10) as a:
         return json.load(a)
 
@@ -28,6 +31,17 @@ def fetch():  # the home goes and gets; nothing outside can call the home
         time.sleep(1)
 
 
+def taught():
+    """What the author taught; the last one for a question counts, an empty answer takes it back."""
+    got = {}
+    if os.path.exists(taught_file):
+        for line in open(taught_file, encoding="utf-8"):
+            o = json.loads(line); got.pop(o["question"], None)
+            if o["answer"]:
+                got[o["question"]] = o["answer"]
+    return got
+
+
 class Desk(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -43,16 +57,42 @@ class Desk(BaseHTTPRequestHandler):
         if self.path in BESIDE:
             name, kind = BESIDE[self.path]
             return self.give(200, open(os.path.join(os.path.dirname(page), name), "rb").read(), kind)
-        if self.path == "/state":
+        m = re.fullmatch(r"/state\?tab=([0-9a-f]{8})", self.path)
+        if m:
+            TABS[m[1]] = time.time()
             return self.give(200, {**state, "waiting": [{**w, "asked": w["id"] in drafts, "draft": drafts.get(w["id"])} for w in state["waiting"]]})
+        if self.path == "/taught":
+            got = taught(); missed = [t["question"] for t in state["talk"] if t["state"] in ("busy", "declined") and t["question"] not in got]
+            return self.give(200, {"taught": [{"question": q, "answer": a} for q, a in reversed(got.items())], "missed": list(dict.fromkeys(reversed(missed)))})
         self.give(404, {})
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/interview", "/draft", "/limit"):
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/draft", "/limit", "/closed", "/break", "/try", "/teach"):
             return self.give(400, {})
         try:
             o = json.loads(self.rfile.read(n))
+            if self.path == "/closed":  # not at once: when he only loads the page again, the next one speaks within these 5 seconds
+                if isinstance(o, dict) and o.get("tab") in TABS:
+                    TABS[o["tab"]] = time.time() - SILENT + 5
+                return self.give(200, {})
+            if self.path == "/break":  # his page is open, but he does not want to be asked; until he says so again
+                if not isinstance(o, dict) or type(o.get("on")) is not bool:
+                    return self.give(400, {})
+                state["break"] = o["on"]; state.update(call("/home/waiting"))
+                return self.give(200, {})
+            if self.path in ("/try", "/teach"):  # straight to the Ghost: no limit, and visitors see nothing of it
+                q = o.get("question") if isinstance(o, dict) else None
+                if not isinstance(q, str) or not q.strip() or len(q) > 2000:
+                    return self.give(400, {})
+                if self.path == "/try":
+                    r = subprocess.run([ghost_cmd, taught_file], input=q.strip(), capture_output=True, text=True)
+                    return self.give(502, {}) if r.returncode else self.give(200, {"answer": MARK.sub("", r.stdout).strip(), "knows": not MARK.search(r.stdout)})
+                if not isinstance(o.get("answer"), str) or len(o["answer"]) > 4000:
+                    return self.give(400, {})
+                with KEEP, open(taught_file, "a", encoding="utf-8") as f:
+                    f.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "question": q.strip(), "answer": o["answer"].strip()}, ensure_ascii=False) + "\n")
+                return self.give(200, {})
             if self.path == "/draft":  # only when the author asks for it; once at a time for one question
                 w = next((w for w in state["waiting"] if isinstance(o, dict) and w["id"] == o.get("id")), None)
                 if not w:

@@ -1,16 +1,16 @@
 <!DOCTYPE html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>作者の手元（試作）</title>
 <link rel="icon" href="/icon.png"><link rel="stylesheet" href="/shared.css">
 <style>:root{--me:var(--amber)}body{max-width:500px;margin:0 auto;padding:16px;font-size:18px}
-#top{display:flex;align-items:center;gap:12px}#top img{width:42px;height:42px;border-radius:12px}#say{flex:1;font-weight:700;line-height:1.4}#mode{padding:9px 14px;font-size:15px}
+#top{display:flex;align-items:center;gap:12px}#top img{width:42px;height:42px;border-radius:12px}#say{flex:1;font-weight:700;line-height:1.4}
 #say::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:50%;background:#5b6480}.live #say::before{background:#ff4d6d;box-shadow:0 0 12px #ff4d6d;animation:live 1.6s infinite}@keyframes live{50%{opacity:.35}}
 #limit{display:flex;align-items:center;gap:12px;margin-top:14px;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:16px;font-size:15px}#limit span{flex:1;line-height:1.4}#limit button{padding:8px 13px;font-size:15px}#limit.free{border-color:#fb7185aa;color:#ffc2cb}#limit.stopped{border-color:var(--amber);background:#ffb5471f}
-#bad{color:#ff9aa8}#card{margin-top:18px;padding:20px;border:1px solid var(--line);border-radius:24px;background:var(--card);box-shadow:0 18px 50px #0008;animation:come .35s}
+#break{padding:9px 14px;font-size:15px}#bad{color:#ff9aa8}#card{margin-top:18px;padding:20px;border:1px solid var(--line);border-radius:24px;background:var(--card);box-shadow:0 18px 50px #0008;animation:come .35s}
 #ask{font-size:24px;line-height:1.5;font-weight:700;overflow-wrap:anywhere}#sub{margin-top:4px;font-variant-numeric:tabular-nums}
 #card button{width:100%;margin-top:12px;padding:16px}#write.draft textarea{border-color:#a78bfa99;background:#1c1838}
 #talks{margin-top:26px}#talks .one{padding:12px 4px;border-top:1px solid var(--line);font-size:16px;overflow-wrap:anywhere}#talks .one b{display:block}
 #talks .ans{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-wrap;color:#cdd4ea;cursor:pointer}#talks .ans.open{display:block}#talks .ans i{font-style:normal;font-weight:700;margin-right:.6em;color:var(--violet)}#talks .ans.mine i{color:var(--amber)}
 #mic{margin:14px 0 6px}#rest{margin-top:20vh;text-align:center;color:var(--dim)}#rest img{width:96px;height:96px;border-radius:26px;box-shadow:0 14px 50px #ff8a3d55;animation:float 4s ease-in-out infinite}</style>
-<div id="top"><img src="/icon.png" alt=""><div id="say"></div><button id="mode"></button></div><div id="limit" hidden><span id="count"></span><button id="free"></button></div><div id="bad"></div>
+<div id="top"><img src="/icon.png" alt=""><div id="say"></div><button id="break"></button></div><div id="limit" hidden><span id="count"></span><button id="free"></button></div><div id="bad"></div>
 <div id="rest"><img src="/icon.png" alt=""><p id="calm"></p></div>
 <div id="card" hidden><div id="ask"></div><div id="sub" class="cap"></div>
 <div id="choose"><button id="own" class="main"></button><button id="think"></button><button id="no"></button></div>
@@ -22,20 +22,21 @@ label($("own"),"mic","私が答える");label($("think"),"ghost","Ghost に案�
 const v=voice($("text"),$("half"),$("talk"),$("mic"),"止まっています。声は Chrome（Google）が文字にします");
 const post=async(p,o)=>{$("bad").textContent="";try{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)});if(!r.ok)$("bad").textContent=r.status===409?"この質問は、もう終わっています":"送れませんでした。もう一度押してください";return r.ok;}catch(e){$("bad").textContent="送れませんでした。もう一度押してください";return false;}finally{look();}};
 function show(){
-  document.body.classList.toggle("live",s.interview&&!s.trouble);$("say").textContent=s.trouble||(s.interview?(s.waiting.length?`質問 ${s.waiting.length} 件`:"取材中"):"取材の前");label($("mode"),s.interview?"stop":"start",s.interview?"取材を終える":"取材を始める");$("mode").className=s.interview?"":"main";$("mode").disabled=!!s.trouble;
-  const l=s.limit;$("limit").hidden=!s.interview||!l;if(l){$("limit").className=l.free?"free":l.stopped?"stopped":"";$("count").textContent=l.free?"上限なし。取材を終えると、元に戻ります":l.stopped?`上限（1 人 ${l.each} 問・全体 ${l.all} 問）に達し、記者が質問できません`:`記者の質問 ${l.used} / ${l.each} 問`;label($("free"),"free",l.free?"上限を戻す":"上限を外す");$("free").className=l.stopped?"main":"";}
-  $("calm").textContent=s.interview?"Ghost が答えています。知らないことだけ、ここに届きます":"「取材を始める」を押すと、Ghost が知らないことがここに届きます";
+  document.body.classList.toggle("live",!s.trouble&&!s.break);$("say").textContent=s.trouble||(s.break?"休憩中":s.waiting.length?`質問 ${s.waiting.length} 件`:"受け付け中");label($("break"),s.break?"back":"cup",s.break?"受け付けに戻る":"休憩する");$("break").className=s.break?"main":"";
+  const l=s.limit;$("limit").hidden=!l||s.break;if(l){$("limit").className=l.free?"free":l.stopped?"stopped":"";$("count").textContent=l.free?"上限なし。この画面を閉じるか休憩すると、元に戻ります":l.stopped?`上限（1 人 ${l.each} 問・全体 ${l.all} 問）に達し、記者が質問できません`:`記者の質問 ${l.used} / ${l.each} 問`;label($("free"),"free",l.free?"上限を戻す":"上限を外す");$("free").className=l.stopped?"main":"";}
+  $("calm").textContent=s.break?"休憩中です。山田さんの判断が要る質問には「いま山田は手が離せません」と答えています":"この画面を開いている間、Ghost が知らないことが、ここに届きます";
   if(!s.waiting.some((w)=>w.id===now)){now=s.waiting.length?s.waiting[0].id:null;v.clear();texts={};mode="";$("write").hidden=true;$("choose").hidden=false;} // the one on the screen stays there until it is done
   const w=s.waiting.find((w)=>w.id===now);$("card").hidden=!w;$("rest").hidden=!!w;if(!w)return;
   $("ask").textContent=w.question;$("sub").textContent=`${w.seconds} 秒前から待っています。急がなくて大丈夫です`;
   if(mode!=="draft"||texts.ready)return;const wait=!w.asked||w.draft===null;$("text").hidden=$("send").hidden=wait;$("talk").hidden=wait||!v.able;
   if(wait)$("mic").textContent=`Ghost が考えています（${Math.floor((Date.now()-began)/1000)} 秒）`;else{texts.ready=true;$("text").value=w.draft;$("mic").textContent=w.draft?"Ghost の案です。手でも声でも直せます":"Ghost は案を出せませんでした。ここに書くか、「戻る」を押してください";}
 }
-const WHO={ghost:"Ghost",author:"私",declined:"私",closed:"取材が終わりました",asking:"待っています"},opened=new Set();let drawn="";
+const WHO={ghost:"Ghost",author:"私",declined:"私",busy:"返事をしていません",asking:"待っています"},opened=new Set();let drawn="";
 function talks(){const t=s.talk.filter((x)=>x.id!==now).reverse(),k=JSON.stringify(t);$("talks").hidden=!t.length;if(t.length)$("rest").hidden=true;if(k===drawn)return;drawn=k; // drawn again only when something was said
   $("list").replaceChildren(...t.map((x)=>{const d=document.createElement("div"),q=document.createElement("b"),a=document.createElement("div"),w=document.createElement("i");d.className="one";q.textContent=x.question;w.textContent=WHO[x.state];a.className="ans"+(x.state==="ghost"?"":" mine")+(opened.has(x.id)?" open":"");a.append(w,x.answer);a.onclick=()=>{a.classList.toggle("open")?opened.add(x.id):opened.delete(x.id);};d.append(q,a);return d;}));}
-async function look(){try{s=await(await fetch("/state")).json();show();talks();}catch(e){$("say").textContent="手元のプログラムが止まっています";}}
-$("mode").onclick=()=>post("/interview",{on:!s.interview});$("free").onclick=()=>post("/limit",{free:!s.limit.free});$("no").onclick=()=>post("/answer",{id:now,text:"",how:"declined"});
+async function look(){try{s=await(await fetch("/state?tab="+TAB)).json();show();talks();}catch(e){$("say").textContent="手元のプログラムが止まっています";}}
+const TAB=Array.from(crypto.getRandomValues(new Uint8Array(4)),(b)=>b.toString(16).padStart(2,"0")).join("");addEventListener("pagehide",()=>navigator.sendBeacon("/closed",new Blob([JSON.stringify({tab:TAB})],{type:"application/json"})));addEventListener("pageshow",()=>look());
+$("break").onclick=()=>post("/break",{on:!s.break});$("free").onclick=()=>post("/limit",{free:!s.limit.free});$("no").onclick=()=>post("/answer",{id:now,text:"",how:"declined"});
 const open=(m)=>{mode=m;$("text").value=texts[m]||"";$("text").hidden=$("send").hidden=false;$("write").className=m;$("choose").hidden=true;$("write").hidden=false;};
 $("own").onclick=()=>{open("own");if(v.able)v.start();else $("text").focus();};
 $("think").onclick=async()=>{open("draft");v.stop();if(texts.ready&&texts.draft)return;texts.ready=false;began=Date.now();$("text").hidden=$("send").hidden=$("talk").hidden=true;$("mic").textContent="Ghost が考えています（0 秒）";const id=now;if(!await post("/draft",{id})&&now===id)$("back").onclick();};
