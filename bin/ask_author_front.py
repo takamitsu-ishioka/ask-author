@@ -6,7 +6,7 @@ port, answer_cmd, token_file, record, page = int(sys.argv[1]), sys.argv[2], sys.
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_visitor.png", "image/png")}
 MARK = re.compile(r"\s*\[\[ask_author\]\]\s*$")
-LOCK, items, interview = threading.Lock(), {}, {"on": False}
+LOCK, items, interview = threading.Lock(), {}, {"on": False, "number": 0}
 
 
 def keep(o):
@@ -50,7 +50,9 @@ class Front(BaseHTTPRequestHandler):
             if not self.home():
                 return self.give(403, {})
             with LOCK:
-                return self.give(200, {"interview": interview["on"], "waiting": [{"id": k, "question": i["question"], "seconds": int(time.time() - i["at"])} for k, i in items.items() if i["state"] == "asking"]})
+                return self.give(200, {"interview": interview["on"], "waiting": [{"id": k, "question": i["question"], "seconds": int(time.time() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
+                                       # all that was said in this interview, also what the Ghost answered by itself; the newest 50
+                                       "talk": [{"id": k, "question": i["question"], "state": i["state"], "answer": i["answer"]} for k, i in items.items() if i["number"] == interview["number"] > 0][-50:]})
         self.give(404, {})
 
     def do_POST(self):
@@ -60,6 +62,7 @@ class Front(BaseHTTPRequestHandler):
                 return self.give(403, {})
             if self.path == "/home/interview" and o and type(o.get("on")) is bool:
                 with LOCK:
+                    interview["number"] += o["on"] and not interview["on"]
                     interview["on"] = o["on"]
                     if not o["on"]:  # nobody is there any more: do not let a visitor wait for ever
                         for i in items.values():
@@ -84,7 +87,7 @@ class Front(BaseHTTPRequestHandler):
             return self.give(502, {})
         with LOCK:
             unknown, text = bool(MARK.search(r.stdout)), MARK.sub("", r.stdout).strip()
-            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "at": time.time(), "state": "asking" if unknown and interview["on"] else "ghost", "answer": "" if unknown and interview["on"] else text}
+            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "at": time.time(), "number": interview["number"] if interview["on"] else 0, "state": "asking" if unknown and interview["on"] else "ghost", "answer": "" if unknown and interview["on"] else text}
             for old in list(items)[:-500]:
                 del items[old]
         self.give(200, {"id": k})

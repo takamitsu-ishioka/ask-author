@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 port, front, token_file, draft_cmd, page = int(sys.argv[1]), sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4], sys.argv[5]
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_author.png", "image/png")}
-drafts, state = {}, {"interview": False, "waiting": [], "trouble": "まだつながっていません"}
+drafts, state = {}, {"interview": False, "waiting": [], "talk": [], "trouble": "まだつながっていません"}
 
 
 def call(path, o=None):

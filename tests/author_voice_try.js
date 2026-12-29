@@ -1,5 +1,5 @@
 // Put before the page: a false server and a false voice. The result goes into <pre id="result">.
-const sent = []; let voiced = null, starts = 0, asked = 0; const st = { interview: true, trouble: "", waiting: [{ id: "a", question: "なぜ?", seconds: 3, asked: false, draft: null }] };
+const sent = []; let voiced = null, starts = 0, asked = 0; const st = { interview: true, trouble: "", talk: [], waiting: [{ id: "a", question: "なぜ?", seconds: 3, asked: false, draft: null }] };
 window.fetch = async (p, o) => { if (o && p === "/draft") { asked++; Object.assign(st.waiting[0], { asked: true, draft: null }); } else if (o) { sent.push(JSON.parse(o.body)); st.waiting = []; } return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(st)) }; };
 window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { voiced = this; starts++; } abort() {} };
 const res = (...a) => ({ results: a.map(([t, f]) => Object.assign([{ transcript: t }], { isFinal: f })) }), nap = (n) => new Promise((r) => setTimeout(r, n));
@@ -15,4 +15,6 @@ addEventListener("load", async () => { const out = [], is = (n, a, b) => out.pus
     g("back").onclick(); g("own").onclick(); is("my own words are still there", g("text").value, "私の言葉"); g("back").onclick(); g("think").onclick(); await nap(1100); is("so is the changed draft, not asked twice", asked + g("text").value, "1Ghost の案を直した");
     g("send").onclick(); await nap(50); is("sent, marked as a draft", sent[1].how + sent[1].text, "draftGhost の案を直した");
     st.waiting = [{ id: "c", question: "三", seconds: 1, asked: false, draft: null }]; await nap(1100); g("think").onclick(); await nap(50); w().draft = ""; await nap(1100); is("no draft: he can write", seen() + g("text").value + g("mic").textContent.slice(0, 14), "111Ghost は案を出せません");
+    st.waiting = [{ id: "e", question: "五", seconds: 1, asked: false, draft: null }]; st.talk = [{ id: "d", question: "<i>四</i>", state: "ghost", answer: "Ghost の答え" }, { id: "e", question: "五", state: "asking", answer: "" }]; await nap(1100);
+    is("what was said is seen, not the one on the card", g("list").textContent, "<i>四</i>GhostGhost の答え"); document.querySelector(".ans").onclick(); await nap(1100); is("an opened answer stays open", document.querySelector(".ans").className, "ans open");
   } catch (e) { out.push("NG   " + e.stack); } const p = document.createElement("pre"); p.id = "result"; p.textContent = out.join("\n"); document.body.append(p); });

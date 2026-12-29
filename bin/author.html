@@ -6,12 +6,15 @@
 #bad{color:#ff9aa8}#card{margin-top:18px;padding:20px;border:1px solid var(--line);border-radius:24px;background:var(--card);box-shadow:0 18px 50px #0008;animation:come .35s}
 #ask{font-size:24px;line-height:1.5;font-weight:700;overflow-wrap:anywhere}#sub{margin-top:4px;font-variant-numeric:tabular-nums}
 #card button{width:100%;margin-top:12px;padding:16px}#write.draft textarea{border-color:#a78bfa99;background:#1c1838}
+#talks{margin-top:26px}#talks .one{padding:12px 4px;border-top:1px solid var(--line);font-size:16px;overflow-wrap:anywhere}#talks .one b{display:block}
+#talks .ans{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-wrap;color:#cdd4ea;cursor:pointer}#talks .ans.open{display:block}#talks .ans i{font-style:normal;font-weight:700;margin-right:.6em;color:var(--violet)}#talks .ans.mine i{color:var(--amber)}
 #mic{margin:14px 0 6px}#rest{margin-top:20vh;text-align:center;color:var(--dim)}#rest img{width:96px;height:96px;border-radius:26px;box-shadow:0 14px 50px #ff8a3d55;animation:float 4s ease-in-out infinite}</style>
 <div id="top"><img src="/icon.png" alt=""><div id="say"></div><button id="mode"></button></div><div id="bad"></div>
 <div id="rest"><img src="/icon.png" alt=""><p id="calm"></p></div>
 <div id="card" hidden><div id="ask"></div><div id="sub" class="cap"></div>
 <div id="choose"><button id="own" class="main"></button><button id="think"></button><button id="no"></button></div>
 <div id="write" hidden><div id="mic" class="cap"></div><textarea id="text" rows="5" placeholder="話すと、ここに文字が出ます。手でも書けます"></textarea><div id="half" class="half"></div><button id="talk" class="talk"></button><button id="send" class="main"></button><button id="back"></button></div></div>
+<div id="talks" hidden><div class="cap">記者とのやり取り（新しい順）</div><div id="list"></div></div>
 <script src="/shared.js"></script><script>
 const $=(i)=>document.getElementById(i);let now=null,s=null,mode="",texts={},began=0; // mode: "own" or "draft"; each keeps its own words
 label($("own"),"mic","私が答える");label($("think"),"ghost","Ghost に案を出してもらう");label($("no"),"no","答えない");label($("send"),"send","送る");label($("back"),"back","戻る");
@@ -26,7 +29,10 @@ function show(){
   if(mode!=="draft"||texts.ready)return;const wait=!w.asked||w.draft===null;$("text").hidden=$("send").hidden=wait;$("talk").hidden=wait||!v.able;
   if(wait)$("mic").textContent=`Ghost が考えています（${Math.floor((Date.now()-began)/1000)} 秒）`;else{texts.ready=true;$("text").value=w.draft;$("mic").textContent=w.draft?"Ghost の案です。手でも声でも直せます":"Ghost は案を出せませんでした。ここに書くか、「戻る」を押してください";}
 }
-async function look(){try{s=await(await fetch("/state")).json();show();}catch(e){$("say").textContent="手元のプログラムが止まっています";}}
+const WHO={ghost:"Ghost",author:"私",declined:"私",closed:"取材が終わりました",asking:"待っています"},opened=new Set();let drawn="";
+function talks(){const t=s.talk.filter((x)=>x.id!==now).reverse(),k=JSON.stringify(t);$("talks").hidden=!t.length;if(t.length)$("rest").hidden=true;if(k===drawn)return;drawn=k; // drawn again only when something was said
+  $("list").replaceChildren(...t.map((x)=>{const d=document.createElement("div"),q=document.createElement("b"),a=document.createElement("div"),w=document.createElement("i");d.className="one";q.textContent=x.question;w.textContent=WHO[x.state];a.className="ans"+(x.state==="ghost"?"":" mine")+(opened.has(x.id)?" open":"");a.append(w,x.answer);a.onclick=()=>{a.classList.toggle("open")?opened.add(x.id):opened.delete(x.id);};d.append(q,a);return d;}));}
+async function look(){try{s=await(await fetch("/state")).json();show();talks();}catch(e){$("say").textContent="手元のプログラムが止まっています";}}
 $("mode").onclick=()=>post("/interview",{on:!s.interview});$("no").onclick=()=>post("/answer",{id:now,text:"",how:"declined"});
 const open=(m)=>{mode=m;$("text").value=texts[m]||"";$("text").hidden=$("send").hidden=false;$("write").className=m;$("choose").hidden=true;$("write").hidden=false;};
 $("own").onclick=()=>{open("own");if(v.able)v.start();else $("text").focus();};

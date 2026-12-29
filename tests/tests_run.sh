@@ -24,6 +24,7 @@ is "a second answer is refused" "$(desk answer "{\"id\":\"$A\",\"text\":\"別の
 is "the author does not answer" "$(desk answer "{\"id\":\"$B\",\"text\":\"\"}") $(see "$B" | cut -d' ' -f1)" "200 declined"
 is "a visitor cannot see the questions, begin an interview, or answer" "$(for p in waiting; do curl -s -o /dev/null -w '%{http_code} ' "http://127.0.0.1:$F/home/$p"; done; for p in interview answer; do curl -s -o /dev/null -w '%{http_code} ' "${J[@]}" -H 'X-Home-Token: x' -d '{"on":true}' "http://127.0.0.1:$F/home/$p"; done)" "403 403 403 "
 is "another site cannot use the author's page" "$(curl -s -o /dev/null -w '%{http_code} ' -d '{"on":true}' "http://127.0.0.1:$D/interview"; curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "http://127.0.0.1:$D/state")" "400 403"
+is "he sees all that was said, also what the Ghost answered" "$(state '[[t["state"], t["question"][:3]] for t in o["talk"]]')" "[['ghost', '料金は'], ['author', 'なぜラ'], ['declined', '好きな']]"
 C=$(ask "好きな酒は"); is "the interview ends: nobody is left waiting" "$(desk interview '{"on":false}') $(see "$C" | cut -d' ' -f1)" "200 closed"
 is "only what the author decided is recorded" "$(get 'o["op"]' < <(head -1 "$T/rec")) $(wc -l <"$T/rec")" "author 2"
 kill "${P[0]}"; sleep 2.5; is "the front is gone: the author is told" "$(state 'o["trouble"][:7]')" "質問の置き場に"
