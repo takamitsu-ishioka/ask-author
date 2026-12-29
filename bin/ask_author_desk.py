@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 port, front, token_file, draft_cmd, page = int(sys.argv[1]), sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4], sys.argv[5]
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_author.png", "image/png")}
-drafts, state = {}, {"interview": False, "waiting": [], "talk": [], "trouble": "まだつながっていません"}
+drafts, state = {}, {"interview": False, "waiting": [], "talk": [], "limit": None, "trouble": "まだつながっていません"}
 
 
 def call(path, o=None):
@@ -49,7 +49,7 @@ class Desk(BaseHTTPRequestHandler):
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/interview", "/draft"):
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/interview", "/draft", "/limit"):
             return self.give(400, {})
         try:
             o = json.loads(self.rfile.read(n))
