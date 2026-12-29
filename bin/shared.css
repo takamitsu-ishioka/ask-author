@@ -1,0 +1,18 @@
+/* The look of both pages. --me is the colour of the page: violet for the visitor, amber for the author. */
+*{box-sizing:border-box}[hidden]{display:none!important}
+:root{--violet:#a78bfa;--amber:#ffb547;--ink:#eef1fb;--dim:#a2abc6;--card:#161c30e6;--line:#ffffff1c}
+html{height:100%;color-scheme:dark;background:#080b16}
+body{margin:0;min-height:100%;color:var(--ink);font:17px/1.7 system-ui,"Hiragino Sans","Yu Gothic UI",sans-serif;background:radial-gradient(60em 36em at 85% -10%,color-mix(in srgb,var(--me) 26%,transparent),transparent 70%),radial-gradient(50em 34em at -10% 110%,#2563eb40,transparent 70%),#080b16;background-attachment:fixed}
+button{font:inherit;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:.55em;border:1px solid var(--line);border-radius:16px;padding:13px 18px;background:#ffffff12;cursor:pointer;transition:background .2s,transform .1s,box-shadow .2s}
+button:hover{background:#ffffff20}button:active{transform:scale(.98)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--me);outline-offset:2px}
+button svg{width:1.25em;height:1.25em;flex:none}
+.main{color:#14101f;border-color:transparent;background:linear-gradient(135deg,var(--me),color-mix(in srgb,var(--me) 65%,#ff6b9d));box-shadow:0 6px 24px color-mix(in srgb,var(--me) 35%,transparent)}.main:hover{background:linear-gradient(135deg,color-mix(in srgb,var(--me) 85%,#fff),var(--me))}
+textarea{display:block;width:100%;resize:none;font:inherit;color:inherit;background:#0b1020;border:1px solid var(--line);border-radius:16px;padding:12px 14px}textarea::placeholder{color:#7f89a8}
+.cap{color:var(--dim);font-size:14px}.half{color:#7fdcff;overflow-wrap:anywhere}.half:empty{display:none}
+.talk.on{background:#e11d4826;border-color:#fb718580;color:#ffd5dc}
+.wave{display:inline-flex;align-items:center;gap:3px;height:1.2em}.wave i{width:3px;height:100%;border-radius:2px;background:#fb7185;animation:wave 1s ease-in-out infinite}.wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}.wave i:nth-child(4){animation-delay:.45s}
+@keyframes wave{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes come{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

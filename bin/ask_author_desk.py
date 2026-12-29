@@ -1,9 +1,10 @@
 """The author's side. Not to be called by itself; see ask_author_desk.sh."""
-import json, subprocess, sys, threading, time, urllib.request, urllib.error
+import json, os, subprocess, sys, threading, time, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port, front, token_file, draft_cmd, page = int(sys.argv[1]), sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4], sys.argv[5]
 TOKEN = open(token_file).read().strip()
+BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_author.png", "image/png")}
 drafts, state = {}, {"interview": False, "waiting": [], "trouble": "まだつながっていません"}
 
 
@@ -34,7 +35,7 @@ class Desk(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def give(self, code, body, kind="application/json"):
-        b = body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
+        b = body if isinstance(body, bytes) else body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code); self.send_header("Content-Type", kind + "; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(b)
 
     def do_GET(self):
@@ -42,6 +43,9 @@ class Desk(BaseHTTPRequestHandler):
             return self.give(403, {})
         if self.path == "/":
             return self.give(200, open(page, encoding="utf-8").read(), "text/html")
+        if self.path in BESIDE:
+            name, kind = BESIDE[self.path]
+            return self.give(200, open(os.path.join(os.path.dirname(page), name), "rb").read(), kind)
         if self.path == "/state":
             return self.give(200, {**state, "waiting": [{**w, "draft": drafts.get(w["id"])} for w in state["waiting"]]})
         self.give(404, {})

@@ -1,20 +1,31 @@
 <!DOCTYPE html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>作者の手元（試作）</title>
-<style>body{font:18px/1.6 system-ui;max-width:480px;margin:0 auto;padding:16px;background:#0d1320;color:#e9eef8}#top{display:flex;align-items:center;gap:10px}#say{flex:1;font-weight:700}button{font:inherit;width:100%;border:0;border-radius:14px;padding:14px;margin-top:10px;background:#2a3654;color:#e9eef8}#top button{width:auto;margin:0;padding:10px 14px}.main{background:#ffb03c;color:#1b1405;font-weight:700}#ask{font-size:22px;font-weight:700;margin-top:20px;overflow-wrap:anywhere}#sub,.cap{color:#a3afc8;font-size:14px}#draft{background:#182036;border-radius:12px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}textarea{width:100%;box-sizing:border-box;height:7em;font:inherit;border:0;border-radius:12px;padding:12px;background:#182036;color:inherit}[hidden]{display:none!important}#bad{color:#ff9aa8}</style>
-<div id="top"><div id="say"></div><button id="mode"></button></div><div id="bad"></div>
-<div id="card" hidden><div id="ask"></div><div id="sub"></div>
-<div id="choose"><p class="cap">答えの案</p><div id="draft"></div><button id="asis" class="main">そのまま送る</button><button id="own">自分で答える</button><button id="no">答えない</button></div>
-<div id="write" hidden><p class="cap">キーボードのマイクで、声でも書けます</p><textarea id="text"></textarea><button id="send" class="main">送る</button><button id="back">戻る</button></div></div>
-<script>
+<link rel="icon" href="/icon.png"><link rel="stylesheet" href="/shared.css">
+<style>:root{--me:var(--amber)}body{max-width:500px;margin:0 auto;padding:16px;font-size:18px}
+#top{display:flex;align-items:center;gap:12px}#top img{width:42px;height:42px;border-radius:12px}#say{flex:1;font-weight:700;line-height:1.4}#mode{padding:9px 14px;font-size:15px}
+#say::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:50%;background:#5b6480}.live #say::before{background:#ff4d6d;box-shadow:0 0 12px #ff4d6d;animation:live 1.6s infinite}@keyframes live{50%{opacity:.35}}
+#bad{color:#ff9aa8}#card{margin-top:18px;padding:20px;border:1px solid var(--line);border-radius:24px;background:var(--card);box-shadow:0 18px 50px #0008;animation:come .35s}
+#ask{font-size:24px;line-height:1.5;font-weight:700;overflow-wrap:anywhere}#sub{margin-top:4px;font-variant-numeric:tabular-nums}
+#card button{width:100%;margin-top:12px;padding:16px}#draftcap{margin-top:16px}#draft{padding:12px 14px;border-left:3px solid var(--violet);border-radius:4px 14px 14px 4px;background:#a78bfa17;white-space:pre-wrap;overflow-wrap:anywhere}
+#mic{margin:14px 0 6px}#rest{margin-top:20vh;text-align:center;color:var(--dim)}#rest img{width:96px;height:96px;border-radius:26px;box-shadow:0 14px 50px #ff8a3d55;animation:float 4s ease-in-out infinite}</style>
+<div id="top"><img src="/icon.png" alt=""><div id="say"></div><button id="mode"></button></div><div id="bad"></div>
+<div id="rest"><img src="/icon.png" alt=""><p id="calm"></p></div>
+<div id="card" hidden><div id="ask"></div><div id="sub" class="cap"></div>
+<div id="choose"><div id="draftcap" class="cap">答えの案</div><div id="draft"></div><button id="asis" class="main"></button><button id="own"></button><button id="no"></button></div>
+<div id="write" hidden><div id="mic" class="cap"></div><textarea id="text" rows="5" placeholder="話すと、ここに文字が出ます。手でも書けます"></textarea><div id="half" class="half"></div><button id="talk" class="talk"></button><button id="send" class="main"></button><button id="back"></button></div></div>
+<script src="/shared.js"></script><script>
 const $=(i)=>document.getElementById(i);let now=null,s=null;
+label($("asis"),"send","そのまま送る");label($("own"),"mic","自分で答える");label($("no"),"no","答えない");label($("send"),"send","送る");label($("back"),"back","戻る");
+const v=voice($("text"),$("half"),$("talk"),$("mic"),"止まっています。声は Chrome（Google）が文字にします");
 const post=async(p,o)=>{$("bad").textContent="";try{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)});if(!r.ok)$("bad").textContent=r.status===409?"この質問は、もう終わっています":"送れませんでした。もう一度押してください";return r.ok;}catch(e){$("bad").textContent="送れませんでした。もう一度押してください";return false;}finally{look();}};
 function show(){
-  $("say").textContent=s.trouble||(s.interview?(s.waiting.length?`質問が ${s.waiting.length} 件、待っています`:"取材中。質問を待っています"):"取材中ではありません");$("mode").textContent=s.interview?"取材を終える":"取材を始める";$("mode").className=s.interview?"":"main";$("mode").disabled=!!s.trouble;
-  if(!s.waiting.some((w)=>w.id===now)){now=s.waiting.length?s.waiting[0].id:null;$("text").value="";$("write").hidden=true;$("choose").hidden=false;} // the one on the screen stays there until it is done
-  const w=s.waiting.find((w)=>w.id===now);$("card").hidden=!w;if(!w)return;
-  $("ask").textContent=w.question;$("sub").textContent=`${w.seconds} 秒前から待っています。急がなくて大丈夫です`;$("draft").textContent=w.draft===null?"案を作っています":w.draft||"案はありません";$("asis").hidden=!w.draft;
+  document.body.classList.toggle("live",s.interview&&!s.trouble);$("say").textContent=s.trouble||(s.interview?(s.waiting.length?`質問 ${s.waiting.length} 件`:"取材中"):"取材の前");label($("mode"),s.interview?"stop":"start",s.interview?"取材を終える":"取材を始める");$("mode").className=s.interview?"":"main";$("mode").disabled=!!s.trouble;
+  $("calm").textContent=s.interview?"Ghost が答えています。知らないことだけ、ここに届きます":"「取材を始める」を押すと、Ghost が知らないことがここに届きます";
+  if(!s.waiting.some((w)=>w.id===now)){now=s.waiting.length?s.waiting[0].id:null;v.clear();$("write").hidden=true;$("choose").hidden=false;} // the one on the screen stays there until it is done
+  const w=s.waiting.find((w)=>w.id===now);$("card").hidden=!w;$("rest").hidden=!!w;if(!w)return;
+  $("ask").textContent=w.question;$("sub").textContent=`${w.seconds} 秒前から待っています。急がなくて大丈夫です`;$("draft").textContent=w.draft===null?"案を作っています":w.draft||"案はありません";$("asis").hidden=!w.draft;$("own").className=w.draft===""?"main":"";
 }
 async function look(){try{s=await(await fetch("/state")).json();show();}catch(e){$("say").textContent="手元のプログラムが止まっています";}}
 $("mode").onclick=()=>post("/interview",{on:!s.interview});$("asis").onclick=()=>post("/answer",{id:now,text:$("draft").textContent,how:"draft"});$("no").onclick=()=>post("/answer",{id:now,text:"",how:"declined"});
-$("own").onclick=()=>{$("choose").hidden=true;$("write").hidden=false;$("text").focus();};$("back").onclick=()=>{$("choose").hidden=false;$("write").hidden=true;};$("send").onclick=()=>{const t=$("text").value.trim();if(t)post("/answer",{id:now,text:t,how:"own"});};
+$("own").onclick=()=>{$("choose").hidden=true;$("write").hidden=false;if(v.able)v.start();else $("text").focus();};$("back").onclick=()=>{v.stop();$("choose").hidden=false;$("write").hidden=true;};$("send").onclick=()=>{v.stop();const t=$("text").value.trim();if(t)post("/answer",{id:now,text:t,how:"own"});};
 look();setInterval(look,1000);
 </script></html>
