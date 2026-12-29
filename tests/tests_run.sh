@@ -15,7 +15,10 @@ is "the interview begins" "$(desk interview '{"on":true}')" 200
 is "known: still the Ghost" "$(see "$(ask 料金は)" | cut -d' ' -f1)" ghost
 A=$(ask "なぜライフレコーダーを作ったのですか"); B=$(ask "好きな酒は"); sleep 2.5
 is "unknown: the visitor waits" "$(see "$A")" "asking "
-is "the author sees both, the first with a draft" "$(state '[len(o["waiting"]), o["waiting"][0]["draft"][:4], o["waiting"][1]["draft"]]')" "[2, '自分がい', '']"
+is "the author sees both; nobody thinks before he asks" "$(state '[len(o["waiting"]), [w["asked"] for w in o["waiting"]]]')" "[2, [False, False]]"
+is "he asks for a draft: it is being written" "$(desk draft "{\"id\":\"$A\"}") $(state 'o["waiting"][0]["draft"]')" "200 None"; sleep 2.5
+is "the draft is there, for him only" "$(state '[o["waiting"][0]["draft"][:4], o["waiting"][1]["asked"]]') $(see "$A")" "['自分がい', False] asking "
+is "a draft for an unknown question is refused" "$(desk draft '{"id":"x"}')" 409
 is "the author sends his own words" "$(desk answer "{\"id\":\"$A\",\"text\":\"欲しかったから\",\"how\":\"own\"}") $(see "$A")" "200 author 欲しかったから"
 is "a second answer is refused" "$(desk answer "{\"id\":\"$A\",\"text\":\"別の答え\"}") $(see "$A")" "409 author 欲しかったから"
 is "the author does not answer" "$(desk answer "{\"id\":\"$B\",\"text\":\"\"}") $(see "$B" | cut -d' ' -f1)" "200 declined"

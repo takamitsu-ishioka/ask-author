@@ -23,9 +23,6 @@ def fetch():  # the home goes and gets; nothing outside can call the home
     while True:
         try:
             a = call("/home/waiting"); state.update(a, trouble="")
-            for w in a["waiting"]:
-                if w["id"] not in drafts:
-                    drafts[w["id"]] = None; threading.Thread(target=draft, args=(w["id"], w["question"]), daemon=True).start()
         except (OSError, ValueError) as e:
             state["trouble"] = f"質問の置き場につながりません（{type(e).__name__}）。つながるまで、自動で試します"
         time.sleep(1)
@@ -47,15 +44,23 @@ class Desk(BaseHTTPRequestHandler):
             name, kind = BESIDE[self.path]
             return self.give(200, open(os.path.join(os.path.dirname(page), name), "rb").read(), kind)
         if self.path == "/state":
-            return self.give(200, {**state, "waiting": [{**w, "draft": drafts.get(w["id"])} for w in state["waiting"]]})
+            return self.give(200, {**state, "waiting": [{**w, "asked": w["id"] in drafts, "draft": drafts.get(w["id"])} for w in state["waiting"]]})
         self.give(404, {})
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/interview"):
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/interview", "/draft"):
             return self.give(400, {})
         try:
-            a = call("/home" + self.path, json.loads(self.rfile.read(n))); state.update(call("/home/waiting")); self.give(200, a)
+            o = json.loads(self.rfile.read(n))
+            if self.path == "/draft":  # only when the author asks for it; once at a time for one question
+                w = next((w for w in state["waiting"] if isinstance(o, dict) and w["id"] == o.get("id")), None)
+                if not w:
+                    return self.give(409, {})
+                if drafts.get(w["id"], "") == "":
+                    drafts[w["id"]] = None; threading.Thread(target=draft, args=(w["id"], w["question"]), daemon=True).start()
+                return self.give(200, {})
+            a = call("/home" + self.path, o); state.update(call("/home/waiting")); self.give(200, a)
         except urllib.error.HTTPError as e:
             self.give(e.code, {})
         except (OSError, ValueError):

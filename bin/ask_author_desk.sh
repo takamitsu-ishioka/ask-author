@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# What the author sees: gets the waiting questions from <front_url> every second, lets <draft_command> write a draft
-# (question on stdin, draft on stdout), and sends only what the author chose. There is no time limit for the author.
+# What the author sees: gets the waiting questions from <front_url> every second. When the author asks for it,
+# <draft_command> writes a draft (question on stdin, draft on stdout). Sends only what the author chose. There is no time limit for the author.
 # <draft_command> must know public material only: a question can be a trap. Prototype: listens on 127.0.0.1 only.
 set -euo pipefail
 NAME="$(basename "${BASH_SOURCE[0]}")"; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

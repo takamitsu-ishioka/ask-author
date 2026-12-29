@@ -1,6 +1,6 @@
 // Put before the page: a false server and a false voice. The result goes into <pre id="result">.
-const sent = []; let voiced = null, starts = 0; const st = { interview: true, trouble: "", waiting: [{ id: "a", question: "なぜ?", seconds: 3, draft: "案" }] };
-window.fetch = async (p, o) => { if (o) { sent.push(JSON.parse(o.body)); st.waiting = []; } return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(st)) }; };
+const sent = []; let voiced = null, starts = 0, asked = 0; const st = { interview: true, trouble: "", waiting: [{ id: "a", question: "なぜ?", seconds: 3, asked: false, draft: null }] };
+window.fetch = async (p, o) => { if (o && p === "/draft") { asked++; Object.assign(st.waiting[0], { asked: true, draft: null }); } else if (o) { sent.push(JSON.parse(o.body)); st.waiting = []; } return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(st)) }; };
 window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { voiced = this; starts++; } abort() {} };
 const res = (...a) => ({ results: a.map(([t, f]) => Object.assign([{ transcript: t }], { isFinal: f })) }), nap = (n) => new Promise((r) => setTimeout(r, n));
 addEventListener("load", async () => { const out = [], is = (n, a, b) => out.push((a === b ? "ok   " : "NG   ") + n + (a === b ? "" : `: ${a}, expected ${b}`)), g = (i) => document.getElementById(i);
@@ -8,5 +8,11 @@ addEventListener("load", async () => { const out = [], is = (n, a, b) => out.pus
     voiced.onresult(res(["欲しかった", false])); is("half a sentence is seen, apart", g("half").textContent + "|" + g("text").value, "欲しかった|"); voiced.onresult(res(["欲しかったから。", true])); g("text").value += "（笑）"; voiced.onresult(res(["欲しかったから。", true], ["まず私が", false]));
     is("what the hand wrote stays", g("text").value, "欲しかったから。（笑）"); voiced.onend(); await nap(1200); is("a silence: it goes on, nothing is lost", starts + g("text").value, "2欲しかったから。（笑）まず私が");
     voiced.onresult(res(["使う。", false])); g("send").onclick(); await nap(50); is("sent with the last words", sent[0] && sent[0].text, "欲しかったから。（笑）まず私が使う。"); await nap(400); is("sent: it does not listen any more", starts, 2);
-    st.waiting = [{ id: "b", question: "次", seconds: 1, draft: "" }]; await nap(1200); is("the next question begins empty", g("text").value + g("half").textContent + g("write").hidden, "true"); g("own").onclick(); voiced.onerror({ error: "not-allowed" }); is("no permission: it says what to do", g("mic").textContent.startsWith("マイクの許可がありません") && g("talk").textContent, "声で書く");
+    st.waiting = [{ id: "b", question: "次", seconds: 1, asked: false, draft: null }]; await nap(1200); is("the next question begins empty", g("text").value + g("half").textContent + g("write").hidden, "true"); g("own").onclick(); voiced.onerror({ error: "not-allowed" }); is("no permission: it says what to do", g("mic").textContent.startsWith("マイクの許可がありません") && g("talk").textContent, "声で書く");
+    const w = () => st.waiting[0], seen = () => [g("text"), g("send"), g("talk")].map((x) => +!x.hidden).join("");
+    g("text").value = "私の言葉"; g("back").onclick(); g("think").onclick(); await nap(1100); is("Ghost thinks: nothing to send yet", seen() + g("mic").textContent.slice(0, 11), "000Ghost が考えてい");
+    w().draft = "Ghost の案"; await nap(1100); is("the draft can be changed", seen() + g("text").value, "111Ghost の案"); g("text").value += "を直した"; await nap(1100); is("a change is not overwritten", g("text").value, "Ghost の案を直した");
+    g("back").onclick(); g("own").onclick(); is("my own words are still there", g("text").value, "私の言葉"); g("back").onclick(); g("think").onclick(); await nap(1100); is("so is the changed draft, not asked twice", asked + g("text").value, "1Ghost の案を直した");
+    g("send").onclick(); await nap(50); is("sent, marked as a draft", sent[1].how + sent[1].text, "draftGhost の案を直した");
+    st.waiting = [{ id: "c", question: "三", seconds: 1, asked: false, draft: null }]; await nap(1100); g("think").onclick(); await nap(50); w().draft = ""; await nap(1100); is("no draft: he can write", seen() + g("text").value + g("mic").textContent.slice(0, 14), "111Ghost は案を出せません");
   } catch (e) { out.push("NG   " + e.stack); } const p = document.createElement("pre"); p.id = "result"; p.textContent = out.join("\n"); document.body.append(p); });
