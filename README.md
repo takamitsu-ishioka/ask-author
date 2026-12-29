@@ -17,4 +17,6 @@
 - 声は、記者の側も作者の側も、Chrome の音声認識（Google）が文字にする。ボタンを押している間だけでなく、止めるまで聞き取る。送るのは、ヒトが送るボタンを押したとき
 - 訪問者の画面はいつも公開する。作者に届くのは、作者の画面が開いている間だけ
 
-今は、この PC の中だけで動く。答えと案は作り物（`tests/stub_*.sh`）。本物の Ghost、スマホ、サーバーにはつないでいない。
+今は、画面はこの PC の中だけで動く。答えは、サーバーの demo ghost が作る（`bin/ask_author_local_answer.sh` → `remote_ghost/`。API の費用がかかる）。
+費用をかけずに試すときは、`tests/stub_*.sh` を使う。かかった額は `_usage.log`。
+資料 `_material/` は `~/projects/jibundev/tools/ghost_material_build.sh <note の articles> <絶対パスの _material>` で作り直す。
