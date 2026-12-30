@@ -2,7 +2,9 @@
 import json, os, subprocess, sys
 
 t, here = sys.argv[1], os.path.dirname(os.path.abspath(__file__))
-server = os.path.join(here, "..", "remote_ghost", "server")
+import re, shutil
+server = shutil.copytree(os.path.join(here, "..", "remote_ghost", "server"), os.path.join(sys.argv[1], "server"))  # as it is sent: with the paper beside it
+shutil.copy(os.path.expanduser("~/ghost/bin/ghost_precedents.md"), server)
 for d in ("pylib/anthropic", "m", "conv"):
     os.makedirs(os.path.join(t, d))
 put = lambda n, s: open(os.path.join(t, n), "w", encoding="utf-8").write(s)
@@ -60,7 +62,7 @@ is_("a long document is read part by part", part.endswith("終わりの言葉") 
 is_("what was sent before is sent again unchanged, thinking too", s[2]["messages"][:3] == s[1]["messages"] and s[1]["messages"][1]["content"][0]["type"] == "thinking")
 is_("what it looked at and what it cost are told", "looked=2 " in r.stderr and "cost_usd~0.0017" in r.stderr and "not-a-real-key" not in r.stderr + json.dumps(s))
 r, s = run("b", ["続き"], "ほかには？")
-is_("the next question brings the talk so far, in words only", [m["content"] for m in s[0]["messages"]][1:], ["答え", "ほかには？"])
+is_("the next question brings the talk so far, in words only", [re.sub(r"^<today>[^<]*</today>\n", "", m["content"]) for m in s[0]["messages"]][1:], ["答え", "ほかには？"])
 r, s = run("c", [[("read_shelf", {"id": i, "part": 1}) for i in ("../.env", t + "/.env", "/etc/passwd", "a/none")], "無い"])
 is_("nothing outside the shelf can be read", set(results(s)), {"その id の文書は、公開の棚にありません。"})
 r, s = run("d", [[("run", {"command": "ls"}), ("read_shelf", {"id": "a/old", "part": "1"}), ("read_shelf", {"id": "a/old", "part": 0}), ("search_shelf", {"words": " "})], "だめ"])
