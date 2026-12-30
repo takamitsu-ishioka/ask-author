@@ -27,7 +27,7 @@ function show(){
   $("calm").textContent=s.break?"休憩中です。山田さんの判断が要る質問には「いま山田は手が離せません」と答えています":"この画面を開いている間、main ghost にも決められないことが、ここに届きます";
   if(!s.waiting.some((w)=>w.id===now)){now=s.waiting.length?s.waiting[0].id:null;v.clear();$("text").value="";mode="";$("write").hidden=true;$("choose").hidden=false;} // the one on the screen stays there until it is done
   const w=s.waiting.find((w)=>w.id===now);$("card").hidden=!w;$("rest").hidden=!!w;if(!w)return;
-  $("ask").textContent=w.question;$("sub").textContent=`${w.seconds} 秒前から待っています。${w.notice?"記者には「教えています」と伝えてあります":"急がなくて大丈夫です"}`;
+  $("ask").textContent=w.question;$("sub").textContent=`${w.name?w.name+" さんが、":""}${w.seconds} 秒前から待っています。${w.notice?"記者には「教えています」と伝えてあります":"急がなくて大丈夫です"}`;
   if(!w.seen&&!told.has(w.id)&&document.visibilityState==="visible"){told.add(w.id);fetch("/seen",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:w.id})}).catch(()=>told.delete(w.id));} // the visitor is told only when it is really before his eyes
   const d=w.draft,has=!!(d&&d.answer);$("found").hidden=!d;$("yes").hidden=!has;$("own").className=d&&!has?"main":"";
   if(!d){$("sub").textContent=`main ghost が、山田さんの記録を調べています（${w.seconds} 秒）。待たずに答えることもできます`;label($("own"),"mic","私が答える");drawnDraft="";return;}

@@ -1,5 +1,5 @@
 """The visitor's side. Not to be called by itself; see ask_author_front.sh."""
-import html, json, os, re, secrets, subprocess, sys, threading, time
+import hashlib, html, json, os, re, secrets, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port, answer_cmd, token_file, record, page = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
@@ -7,7 +7,7 @@ EACH, ALL = int(sys.argv[6]), int(sys.argv[7])
 TAUGHT = sys.argv[8]
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_visitor.png", "image/png"), "/icon_author.png": ("icon_author.png", "image/png")}
-MARK = re.compile(r"\s*\[\[ask_author\]\]\s*$")
+MARK, KIND = re.compile(r"\s*\[\[ask_author\]\]\s*$"), re.compile(r"\s*\[\[audience:(\w+)\]\]\s*$")
 LOCK, items, author = threading.Lock(), {}, {"until": 0}  # monotonic: the clock of a PC can jump back
 BUSY = "いま山田は手が離せません"
 TEACHING = "いま、demo ghost に教えています。2～3分お待ちください"
@@ -47,7 +47,7 @@ class Front(BaseHTTPRequestHandler):
     def give(self, code, body, kind="application/json"):
         b = body if isinstance(body, bytes) else body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code); self.send_header("Content-Type", kind + "; charset=utf-8"); self.send_header("Content-Length", str(len(b)))
-        self.send_header("Cache-Control", "no-store"); self.send_header("Content-Security-Policy", "default-src 'self' 'unsafe-inline'"); self.end_headers(); self.wfile.write(b)
+        self.send_header("Cache-Control", "no-store"); self.send_header("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://jibundev.starship.jp"); self.end_headers(); self.wfile.write(b)
 
     def home(self):
         return secrets.compare_digest(self.headers.get("X-Home-Token", "").encode(), TOKEN.encode())
@@ -63,7 +63,7 @@ class Front(BaseHTTPRequestHandler):
         return o if isinstance(o, dict) else None
 
     def do_GET(self):
-        if self.path == "/":
+        if self.path in ("/", "/?lang=en"):
             return self.give(200, open(page, encoding="utf-8").read(), "text/html")
         if self.path in BESIDE:
             name, kind = BESIDE[self.path]
@@ -72,7 +72,7 @@ class Front(BaseHTTPRequestHandler):
         if m:  # only the browser that asked knows this number
             with LOCK:
                 here(); i = items.get(m[1])
-                return self.give(200, {"state": i["state"], "answer": i["answer"], "notice": TEACHING if i.get("notice") else THINKING if i.get("seen") else LOOKING if i["state"] == "asking" else "", "seconds": int(time.monotonic() - i["at"])}) if i else self.give(404, {})
+                return self.give(200, {"state": i["state"], "answer": i["answer"], "kind": i["kind"], "notice": TEACHING if i.get("notice") else THINKING if i.get("seen") else LOOKING if i["state"] == "asking" else "", "seconds": int(time.monotonic() - i["at"])}) if i else self.give(404, {})
         if self.path == "/quota":  # for the meter: how many this visitor can still ask today
             with LOCK:
                 today(); here()
@@ -83,7 +83,7 @@ class Front(BaseHTTPRequestHandler):
             with LOCK:
                 author["until"] = time.monotonic() + 10 if self.headers.get("X-Author-Open") == "1" else 0
                 today(); here()
-                return self.give(200, {"empty": count["empty"], "limit": {"free": count["free"], "stopped": count["stopped"], "used": max(count["by"].values(), default=0), "each": EACH, "used_all": count["all"], "all": ALL}, "waiting": [{"id": k, "notice": bool(i.get("notice")), "seen": bool(i.get("seen")), "question": i["question"], "seconds": int(time.monotonic() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
+                return self.give(200, {"empty": count["empty"], "limit": {"free": count["free"], "stopped": count["stopped"], "used": max(count["by"].values(), default=0), "each": EACH, "used_all": count["all"], "all": ALL}, "waiting": [{"id": k, "notice": bool(i.get("notice")), "seen": bool(i.get("seen")), "question": i["question"], "name": i["name"], "seconds": int(time.monotonic() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
                                        # all that was said, also what the Ghost answered by itself; the newest 50
                                        "talk": [{"id": k, "question": i["question"], "state": i["state"], "answer": i["answer"]} for k, i in items.items()][-50:]})
         self.give(404, {})
@@ -122,6 +122,11 @@ class Front(BaseHTTPRequestHandler):
         talk = o.get("talk")  # one page of one visitor: the Ghost remembers what was said there
         if not isinstance(talk, str) or not re.fullmatch(r"[0-9a-f]{16}", talk):
             talk = secrets.token_hex(8)
+        name = " ".join(o["name"].split()) if isinstance(o.get("name"), str) else ""
+        if len(name) > 32 or not name.isprintable():
+            return self.give(400, {})
+        if name:  # another name in the same browser is another talk
+            talk = hashlib.sha256(f"{talk}\n{name}".encode()).hexdigest()[:16]
         who = self.client_address[0]
         with LOCK:
             today(); here()
@@ -131,7 +136,7 @@ class Front(BaseHTTPRequestHandler):
                     count["stopped"] = True
                     return self.give(429, {"each": EACH, "all": ALL})
                 count["by"][who] = count["by"].get(who, 0) + 1; count["all"] += 1
-        r = subprocess.run([answer_cmd, TAUGHT, "ext-" + talk], input=q.strip(), capture_output=True, text=True)
+        r = subprocess.run([answer_cmd, TAUGHT, "ext-" + talk, name or "訪問者"], input=q.strip(), capture_output=True, text=True)
         if r.returncode:
             with LOCK:
                 if counted and count["by"].get(who):  # not answered: not counted
@@ -141,7 +146,8 @@ class Front(BaseHTTPRequestHandler):
         count["empty"] = False
         with LOCK:
             unknown, text = bool(MARK.search(r.stdout)), MARK.sub("", r.stdout).strip()
-            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "at": time.monotonic(), "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
+            kind = KIND.search(text); text = KIND.sub("", text).strip()
+            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "name": name, "kind": kind[1] if kind else "unknown", "at": time.monotonic(), "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
             here()
             for old in list(items)[:-500]:
                 del items[old]

@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port, front, token_file, draft_cmd, page = int(sys.argv[1]), sys.argv[2].rstrip("/"), sys.argv[3], sys.argv[4], sys.argv[5]
 ghost_cmd, taught_file = sys.argv[6], sys.argv[7]
-MARK, KEEP = re.compile(r"\s*\[\[ask_author\]\]\s*$"), threading.Lock()
+MARK, KIND, KEEP = re.compile(r"\s*\[\[ask_author\]\]\s*$"), re.compile(r"\s*\[\[audience:\w+\]\]\s*$"), threading.Lock()
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_author.png", "image/png"), "/icon_teach.png": ("icon_teach.png", "image/png"), "/teach": ("teach.html", "text/html")}
 TABS, SILENT = {}, 90  # a tab in the background speaks once a minute only
@@ -102,8 +102,8 @@ class Desk(BaseHTTPRequestHandler):
                 if not isinstance(q, str) or not q.strip() or len(q) > 2000:
                     return self.give(400, {})
                 if self.path == "/try":
-                    r = subprocess.run([ghost_cmd, taught_file, "ext-" + secrets.token_hex(8)], input=q.strip(), capture_output=True, text=True)
-                    return self.give(503 if r.returncode == 3 else 502, {}) if r.returncode else self.give(200, {"answer": MARK.sub("", r.stdout).strip(), "knows": not MARK.search(r.stdout)})
+                    r = subprocess.run([ghost_cmd, taught_file, "ext-" + secrets.token_hex(8), "作者"], input=q.strip(), capture_output=True, text=True)
+                    return self.give(503 if r.returncode == 3 else 502, {}) if r.returncode else self.give(200, {"answer": KIND.sub("", MARK.sub("", r.stdout)).strip(), "knows": not MARK.search(r.stdout)})
                 if not isinstance(o.get("answer"), str) or len(o["answer"]) > 4000:
                     return self.give(400, {})
                 teach(q.strip(), o["answer"].strip())

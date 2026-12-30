@@ -38,10 +38,12 @@ is "the author sends his own words" "$(desk answer "{\"id\":\"$A\",\"text\":\"�
 is "a second answer is refused" "$(desk answer "{\"id\":\"$A\",\"text\":\"別の答え\"}") $(see "$A")" "409 author 欲しかったから"
 is "the author does not answer" "$(desk answer "{\"id\":\"$B\",\"text\":\"\"}") $(see "$B" | cut -d' ' -f1)" "200 declined"
 is "what he let out, the demo ghost knows now; what he declined, it does not" "$(see "$(ask "なぜライフレコーダーを作ったのですか")")$(grep -c 好きな酒 "$T/taught" || true)" "ghost 欲しかったから0"
+N=$(curl -s "${J[@]}" -d '{"question":"誰ですか","name":" 花子 "}' "http://127.0.0.1:$F/ask" | get 'o["id"]'); sleep 1.2; is "the author sees who asks" "$(state '[w["name"] for w in o["waiting"]]')" "['花子']"; desk answer "{\"id\":\"$N\",\"text\":\"\"}" >/dev/null
+is "a name too long is refused" "$(curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d "{\"question\":\"a\",\"name\":\"$(printf 'x%.0s' {1..33})\"}" "http://127.0.0.1:$F/ask")" 400
 is "a visitor cannot see the questions, take the limit off, or answer" "$(for p in waiting; do curl -s -o /dev/null -w '%{http_code} ' "http://127.0.0.1:$F/home/$p"; done; for p in limit answer; do curl -s -o /dev/null -w '%{http_code} ' "${J[@]}" -H 'X-Home-Token: x' -d '{"on":true}' "http://127.0.0.1:$F/home/$p"; done)" "403 403 403 "
 is "another site cannot use the author's page" "$(curl -s -o /dev/null -w '%{http_code} ' -d '{"free":true}' "http://127.0.0.1:$D/limit"; curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "http://127.0.0.1:$D/state?tab=0123abcd")" "400 403"
-sleep 1.3; is "he sees all that was said, also what the Ghost answered" "$(state '[[t["state"], t["question"][:3]] for t in o["talk"]]')" "[['ghost', '料金は'], ['busy', '好きな'], ['ghost', '料金は'], ['author', 'なぜラ'], ['declined', '好きな'], ['ghost', 'なぜラ']]"
-is "recorded: what he decided and what he missed, not what the Ghost answered" "$(python3 -c 'import json,sys; print([json.loads(l)["op"] for l in open(sys.argv[1])])' "$T/rec")" "['busy', 'author', 'declined']"
+sleep 1.3; is "he sees all that was said, also what the Ghost answered" "$(state '[[t["state"], t["question"][:3]] for t in o["talk"]]')" "[['ghost', '料金は'], ['busy', '好きな'], ['ghost', '料金は'], ['author', 'なぜラ'], ['declined', '好きな'], ['ghost', 'なぜラ'], ['declined', '誰です']]"
+is "recorded: what he decided and what he missed, not what the Ghost answered" "$(python3 -c 'import json,sys; print([json.loads(l)["op"] for l in open(sys.argv[1])])' "$T/rec")" "['busy', 'author', 'declined', 'declined']"
 ;;
 break)
 state 1 >/dev/null; sleep 1.5
@@ -99,14 +101,14 @@ is "nobody can teach through the visitor's side" "$(curl -s -o /dev/null -w '%{h
 ;;
 ghost) # the way to the real Ghost, with a false one that shows what it was given
 mkdir -p "$T/g/bin" "$T/m"; echo 紹介 >"$T/m/index.md"; printf '%s\n' '{"question":"酒は","answer":"日本酒"}' '{"question":"酒は","answer":"泡盛"}' '{"question":"年は","answer":"秘密"}' '{"question":"年は","answer":""}' >"$T/t"
-printf '%s\n' '#!/usr/bin/env bash' 'q="$(cat)"; echo "usage: cost_usd~0.01" >&2; [ "$q" != 止まれ ] || exit 3; echo "$q|$(ls "$2" | tr "\n" " ")|$(grep -c 泡盛 "$2/zz_author/taught.md")$(grep -cE "日本酒|秘密" "$2/zz_author/taught.md")|$5"; echo; [ "$q" = 知ってる ] || echo "[[ask_author]]"; echo "[[audience:general]]"' >"$T/g/bin/ghost_public_answer.sh"; chmod +x "$T/g/bin/ghost_public_answer.sh"
-g() { echo "$2" | bin/ask_author_ghost.sh "$1" "$T/g" "$T/p" "$T/m" model "$T" "$T/u" "$T/t" ext-1 2>/dev/null | tr '\n' '/'; }
-is "it knows: the rules and only what is still taught are given" "$(g answer 知ってる)" "知ってる|index.md zz_author |10|ext-1/"
+printf '%s\n' '#!/usr/bin/env bash' 'q="$(cat)"; echo "usage: cost_usd~0.01" >&2; [ "$q" != 止まれ ] || exit 3; echo "$q|$(ls "$2" | tr "\n" " ")|$(grep -c 泡盛 "$2/zz_author/taught.md")$(grep -cE "日本酒|秘密" "$2/zz_author/taught.md")|$5|$6"; echo; [ "$q" = 知ってる ] || echo "[[ask_author]]"; echo "[[audience:general]]"' >"$T/g/bin/ghost_public_answer.sh"; chmod +x "$T/g/bin/ghost_public_answer.sh"
+g() { echo "$2" | bin/ask_author_ghost.sh "$1" "$T/g" "$T/p" "$T/m" model "$T" "$T/u" "$T/t" ext-1 花子 2>/dev/null | tr '\n' '/'; }
+is "it knows: the rules and only what is still taught are given" "$(g answer 知ってる)" "知ってる|index.md zz_author |10|ext-1|花子/[[audience:general]]/"
 is "it has to ask" "$(g answer 知らない | tail -c 16)" "/[[ask_author]]/"
 u() { python3 bin/ask_author_ghost.py "$1" <<<"$2" | tr '\n' '/'; }
 is "it guessed without the mark: ask" "$(u answer '「ライフレコーダー」という名前は、資料には書いてありません。「LifeLog」のことでしょうか。これは推測です。')" "資料には書いてありません。/[[ask_author]]/"
 is "it knows: left as it is" "$(u answer 'JibunDev は無償です。会員登録は要りません。')$(u draft '推測です。書いてありません。')" "JibunDev は無償です。会員登録は要りません。/推測です。書いてありません。/"
-is "a draft never asks" "$(g draft 知らない)" "【答えの案】知らない|index.md zz_author |10|ext-1/"
+is "a draft never asks" "$(g draft 知らない)" "【答えの案】知らない|index.md zz_author |10|ext-1|花子/"
 is "no money left: no answer, and the cost is noted" "$(g answer 止まれ)$(wc -l <"$T/u") $(tail -1 "$T/u" | grep -o 'exit=.*')" "4 exit=3 usage: cost_usd~0.01"
 ;;
 *) echo "no such part: $1" >&2; exit 2 ;;
