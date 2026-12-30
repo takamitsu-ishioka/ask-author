@@ -59,13 +59,16 @@ def main():
     instructions, prices = from_public("INSTRUCTIONS", "PRICES")
     here = os.path.dirname(os.path.abspath(__file__))
     rules = open(os.path.join(here, "shelf_rules.md"), encoding="utf-8").read().replace("{MOST}", str(MOST))
+    rules += "\n" + open(os.path.join(here, "ghost_precedents.md"), encoding="utf-8").read()
     system = [{"type": "text", "text": instructions},
               {"type": "text", "text": f"<constitution>\n{open(constitution_path, encoding='utf-8').read()}\n</constitution>"},
               {"type": "text", "text": f"<material>\n{material()}\n</material>\n\n{rules}", "cache_control": {"type": "ephemeral"}}]
     messages, before = [], history(path)
     for q, a in before:
         messages += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
-    messages.append({"role": "user", "content": question if before else f"<asker_name>{asker_name}</asker_name>\n\n{question}"})
+    now = datetime.datetime.now(JST)
+    today = f"<today>{now:%Y-%m-%d}（{'月火水木金土日'[now.weekday()]}）{now:%H:%M}</today>\n"  # beside the question, not in the system text: that would have to be paid for in full each time
+    messages.append({"role": "user", "content": today + (question if before else f"<asker_name>{asker_name}</asker_name>\n\n{question}")})
 
     client = anthropic.Anthropic(api_key=read_key(), timeout=120.0)
     used, looked, total = 0, [], {"input": 0, "cache_write": 0, "cache_read": 0, "output": 0}
