@@ -30,9 +30,9 @@ def draft(k, question):  # the main ghost looks into the author's records; what 
             drafts[k] = {"answer": "", "sources": [], "note": "main ghost が動きませんでした"}
 
 
-def teach(question, answer):
+def teach(question, answer, kind="answer"):
     with KEEP, open(taught_file, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "question": question, "answer": answer}, ensure_ascii=False) + "\n")
+        f.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "question": question, "answer": answer, "type": kind}, ensure_ascii=False) + "\n")
 
 
 def note(o):
@@ -179,12 +179,23 @@ class Desk(BaseHTTPRequestHandler):
                     return self.give(503 if r.returncode == 3 else 502, {}) if r.returncode else self.give(200, {"answer": KIND.sub("", MARK.sub("", r.stdout)).strip(), "knows": not MARK.search(r.stdout)})
                 if not isinstance(o.get("answer"), str) or len(o["answer"]) > 4000:
                     return self.give(400, {})
-                teach(q.strip(), o["answer"].strip())
+                teach(q.strip(), o["answer"].strip(), "approach" if o.get("type") == "approach" else "answer")
                 return self.give(200, {})
             w = next((w for w in state["waiting"] if isinstance(o, dict) and w["id"] == o.get("id")), None)
+            if self.path == "/answer" and w and o.get("kind") == "approach":  # not an answer but a way to answer: the demo ghost answers the waiting visitor again with it
+                text = o.get("text") if isinstance(o.get("text"), str) else ""
+                if not text.strip():
+                    return self.give(400, {})
+                teach(w["question"], text.strip(), "approach")
+                r = subprocess.run([ghost_cmd, taught_file, "ext-" + secrets.token_hex(8), "作者"], input=w["question"], capture_output=True, text=True)
+                if r.returncode:
+                    return self.give(503 if r.returncode == 3 else 502, {})
+                reanswer = KIND.sub("", MARK.sub("", r.stdout)).strip()
+                a = call("/home/answer", {"id": o["id"], "text": reanswer, "how": "taught"})
+                state.update(call("/home/waiting")); return self.give(200, {**a, "answer": reanswer})
             a = call("/home" + self.path, o)
             if self.path == "/answer" and w and o["text"].strip() and o.get("how") != "taught":  # what he let out, the demo ghost knows from now on; "taught": the teaching page has kept it
-                teach(w["question"], o["text"].strip())
+                teach(w["question"], o["text"].strip(), "answer")
             state.update(call("/home/waiting")); self.give(200, a)
         except urllib.error.HTTPError as e:
             self.give(e.code, {})

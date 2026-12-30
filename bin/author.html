@@ -14,12 +14,12 @@
 <div id="rest"><img src="/icon.png" alt=""><p id="calm"></p></div>
 <div id="card" hidden><div id="ask"></div><div id="sub" class="cap"></div>
 <div id="choose"><div id="found" hidden><div id="answer"></div><details id="from"><summary></summary><div id="quotes"></div></details><div id="note" class="cap"></div><p id="may">この答えを出してよいですか？</p></div><button id="yes" class="main"></button><button id="own"></button><button id="no"></button></div>
-<div id="write" hidden><div id="mic" class="cap"></div><textarea id="text" rows="5" placeholder="話すと、ここに文字が出ます。手でも書けます"></textarea><div id="half" class="half"></div><button id="talk" class="talk"></button><button id="send" class="main"></button><button id="back"></button></div></div>
+<div id="write" hidden><div id="mic" class="cap"></div><textarea id="text" rows="5" placeholder="話すと、ここに文字が出ます。手でも書けます"></textarea><div id="half" class="half"></div><button id="talk" class="talk"></button><button id="send" class="main"></button><button id="sendg"></button><button id="back"></button></div></div>
 <div id="lesson" class="card" hidden><div class="cap">main ghost が、demo ghost の失敗に気づきました</div><div id="what"></div><div id="quote" class="cap"></div><div class="cap">教訓の案</div><div id="learn"></div><textarea id="reword" rows="5" hidden></textarea><p id="may2">demo ghost に覚えさせてよいですか？</p><button id="lyes" class="main"></button><button id="lfix"></button><button id="lno"></button></div>
 <div id="talks" hidden><div class="cap">記者とのやり取り（新しい順）</div><div id="list"></div></div>
 <script src="/shared.js"></script><script>
 const $=(i)=>document.getElementById(i);let now=null,s=null,mode="";const told=new Set(); // mode: "write" while he writes
-label($("yes"),"send","はい");label($("no"),"no","答えない");label($("send"),"send","送る");label($("back"),"back","戻る");
+label($("yes"),"send","はい");label($("no"),"no","答えない");label($("send"),"send","答える");label($("sendg"),"teach","考え方を教える");label($("back"),"back","戻る");
 const v=voice($("text"),$("half"),$("talk"),$("mic"),"止まっています。声は Chrome（Google）が文字にします");
 const post=async(p,o)=>{$("bad").textContent="";try{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)});if(!r.ok)$("bad").textContent=r.status===409?"この質問は、もう終わっています":"送れませんでした。もう一度押してください";return r.ok;}catch(e){$("bad").textContent="送れませんでした。もう一度押してください";return false;}finally{look();}};
 function show(){
@@ -50,6 +50,7 @@ const TAB=Array.from(crypto.getRandomValues(new Uint8Array(4)),(b)=>b.toString(1
 $("break").onclick=()=>post("/break",{on:!s.break});$("free").onclick=()=>post("/limit",{free:!s.limit.free});$("no").onclick=()=>post("/answer",{id:now,text:"",how:"declined"});
 $("own").onclick=()=>{const w=s.waiting.find((w)=>w.id===now);if(!$("text").value&&w&&w.draft)$("text").value=w.draft.answer;mode="write";$("choose").hidden=true;$("write").hidden=false;if(v.able&&!$("text").value)v.start();else $("text").focus();};
 $("yes").onclick=()=>{const w=s.waiting.find((w)=>w.id===now);if(w&&w.draft&&w.draft.answer)post("/answer",{id:now,text:w.draft.answer,how:"main"});};
-$("back").onclick=()=>{v.stop();mode="";$("choose").hidden=false;$("write").hidden=true;};$("send").onclick=()=>{v.stop();const t=$("text").value.trim();if(t)post("/answer",{id:now,text:t,how:"own"});};
+$("back").onclick=()=>{v.stop();mode="";$("choose").hidden=false;$("write").hidden=true;};$("send").onclick=()=>{v.stop();const t=$("text").value.trim();if(t)post("/answer",{id:now,text:t,how:"own",kind:"answer"});};
+$("sendg").onclick=async()=>{v.stop();const t=$("text").value.trim();if(!t)return;$("bad").textContent="demo ghost が、その考え方で答え直しています…";try{const r=await fetch("/answer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:now,text:t,how:"own",kind:"approach"})});$("bad").textContent=r.ok?"":r.status===503?"AI の残高が尽きています":r.status===409?"この質問は、もう終わっています":"答え直せませんでした。もう一度押してください";}catch(e){$("bad").textContent="答え直せませんでした。もう一度押してください";}look();};
 look();setInterval(look,1000);
 </script></html>

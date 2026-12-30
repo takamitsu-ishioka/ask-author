@@ -98,6 +98,8 @@ desk teach '{"question":"なぜ作った","answer":"欲しかった"}' >/dev/nul
 is "too late to say it" "$(desk notice "{\"id\":\"$K\"}")" 409
 is "no limit for him, and visitors' questions are not used up" "$(for i in 1 2 3 4 5 6 7 8 9 10 11 12; do desk try '{"question":"料金は"}'; echo -n ' '; done | tr ' ' '\n' | sort | uniq -c | tr -s ' ' | tail -1) $(state 'o["limit"]["used"]')" " 12 200 3"
 is "nobody can teach through the visitor's side" "$(curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d '{"question":"a","answer":"b"}' "http://127.0.0.1:$F/teach")" 400
+Z=$(ask "何が得意ですか"); sleep 1.2
+is "a way to answer, not an answer: the demo ghost answers the waiting visitor again, and it is kept as a way" "$(desk answer "{\"id\":\"$Z\",\"text\":\"短く答えよ\",\"how\":\"own\",\"kind\":\"approach\"}") $(see "$Z") $(python3 -c 'import json,sys; o=[json.loads(l) for l in open(sys.argv[1])][-1]; print(o["type"], o["answer"])' "$T/taught")" "200 taught 短く答えよ approach 短く答えよ"
 ;;
 lesson) # the main ghost reads a talk that is over, and the author decides what is learned
 say() { curl -s "${J[@]}" -d "{\"question\":\"$1\",\"talk\":\"$2\"}" "http://127.0.0.1:$F/ask" >/dev/null; }; L() { bin/ask_author_lesson.sh "http://127.0.0.1:$D" "$@"; }
@@ -121,6 +123,7 @@ printf '%s\n' '#!/usr/bin/env bash' 'q="$(cat)"; echo "usage: cost_usd~0.01" >&2
 g() { echo "$2" | bin/ask_author_ghost.sh "$1" "$T/g" "$T/p" "$T/m" model "$T" "$T/u" "$T/t" ext-1 花子 2>/dev/null | tr '\n' '/'; }
 is "it knows: the rules and only what is still taught are given" "$(g answer 知ってる)" "知ってる|index.md zz_author |10|ext-1|花子/[[audience:general]]/"
 is "it has to ask" "$(g answer 知らない | tail -c 16)" "/[[ask_author]]/"
+is "a taught answer is shown as an answer, an approach as a way to answer" "$(printf '%s\n' '{"question":"歳は","answer":"秘密です","type":"answer"}' '{"question":"挨拶は","answer":"挨拶を返せ","type":"approach"}' | "$HOME/ghost/bin/ghost_taught_print.sh" | grep -cE '### 質問: 歳は|### こんな質問には: 挨拶は')" 2
 u() { python3 bin/ask_author_ghost.py "$1" <<<"$2" | tr '\n' '/'; }
 is "it guessed without the mark: ask" "$(u answer '「ライフレコーダー」という名前は、資料には書いてありません。「LifeLog」のことでしょうか。これは推測です。')" "資料には書いてありません。/[[ask_author]]/"
 is "it knows: left as it is" "$(u answer 'JibunDev は無償です。会員登録は要りません。')$(u draft '推測です。書いてありません。')" "JibunDev は無償です。会員登録は要りません。/推測です。書いてありません。/"
