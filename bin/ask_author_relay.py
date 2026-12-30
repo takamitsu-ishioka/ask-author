@@ -13,6 +13,11 @@ def call(url, o=None):
         sys.exit(f"ask_author_relay.sh: {url.rsplit('/', 1)[1][:10]}: {e.code} " + {429: "no more questions today", 503: "no money left for the AI", 409: "this question is over"}.get(e.code, "no answer"))
 
 
+def lesson(s):  # what the main ghost noticed in earlier talks
+    for g in s.get("lessons", []):
+        print(json.dumps({"lesson_waits_for_the_author": g}, ensure_ascii=False, indent=1))
+
+
 state, text = lambda: call(f"{desk}/state?tab={talk[:8]}"), sys.stdin.read().strip()
 if what == "ask":
     state(); time.sleep(1.5)  # the author is here: he looks through this chat
@@ -20,7 +25,7 @@ if what == "ask":
     while True:
         s, w = state(), call(f"{front}/wait/{k}")
         if w["state"] != "asking":
-            print(json.dumps({"id": k, "who": w["state"], "answer": w["answer"]}, ensure_ascii=False, indent=1)); break
+            print(json.dumps({"id": k, "who": w["state"], "answer": w["answer"]}, ensure_ascii=False, indent=1)); lesson(s); break
         d = next((q["draft"] for q in s["waiting"] if q["id"] == k), None)
         if d:
             print(json.dumps({"id": k, "who": "main ghost asks the author", "draft": d}, ensure_ascii=False, indent=1)); break

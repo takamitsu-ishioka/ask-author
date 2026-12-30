@@ -6,6 +6,7 @@ demo ghost（公開）<=> main ghost（作者の手元）<=> 作者。demo ghost
 - `bin/ask_author_desk.sh`: 作者の側。質問を**取りに行き**、まず main ghost が調べて案を作る。作者は、案と元の文を見て「はい（出してよい）」「直す」「答えない」から選ぶ。main ghost が見つけられなければ「私が答える」「答えない」。出した答えは demo ghost が覚え、同じ質問は作者に二度届かない。やり取りは、Ghost が自分で答えたものも全部見える。時間切れは無い
 - `http://127.0.0.1:<作者の側の port>/teach`: 作者だけのページ。Ghost と直接話し、答えを直して教える。上限は無い。教えたことは `~/_taught/taught.jsonl` に 1 行ずつ足し、消さない。標準の Ghost も同じ記録を読む（ghost の `ghost_taught_print.sh`）。後で憲法・判例・知識へ移す（移す道具は未作成）
 - `bin/main_ghost_draft.sh`: main ghost。質問ごとに、対話の記録・メモ・公開の棚から 1 つの棚を作り、読むだけの道具 2 つで調べる。元にした文は、プログラムが元の記録と照らす
+- `bin/main_ghost_review.sh`: 会話が静かになって 3 分たつと、main ghost が読み返し、demo ghost の失敗を見つけて教訓の案を 1 つまで作る。作者の「はい」で判例の紙（ghost の `bin/ghost_precedents.md`）と試験の一覧に入る。会話から決めるときは `bin/ask_author_lesson.sh`。判例は公開されるので、この役の main ghost には作者の記録を見せない
 - `tests/tests_run.sh`: 通しの試験（AI もインターネットも使わない）
 - `bin/shared.js`・`bin/shared.css`: 両方の画面が使う、声と見た目
 - `tests/voice_try.sh`: 声の試験（作り物の声。マイクは使わない）

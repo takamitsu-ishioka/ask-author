@@ -85,7 +85,7 @@ class Front(BaseHTTPRequestHandler):
                 today(); here()
                 return self.give(200, {"empty": count["empty"], "limit": {"free": count["free"], "stopped": count["stopped"], "used": max(count["by"].values(), default=0), "each": EACH, "used_all": count["all"], "all": ALL}, "waiting": [{"id": k, "notice": bool(i.get("notice")), "seen": bool(i.get("seen")), "question": i["question"], "name": i["name"], "seconds": int(time.monotonic() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
                                        # all that was said, also what the Ghost answered by itself; the newest 50
-                                       "talk": [{"id": k, "question": i["question"], "state": i["state"], "answer": i["answer"]} for k, i in items.items()][-50:]})
+                                       "talk": [{"id": k, "talk": i["talk"], "time": i["time"], "question": i["question"], "state": i["state"], "answer": i["answer"]} for k, i in items.items()][-50:]})
         self.give(404, {})
 
     def do_POST(self):
@@ -147,7 +147,7 @@ class Front(BaseHTTPRequestHandler):
         with LOCK:
             unknown, text = bool(MARK.search(r.stdout)), MARK.sub("", r.stdout).strip()
             kind = KIND.search(text); text = KIND.sub("", text).strip()
-            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "name": name, "kind": kind[1] if kind else "unknown", "at": time.monotonic(), "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
+            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "name": name, "talk": talk, "time": time.strftime("%Y-%m-%d %H:%M"), "kind": kind[1] if kind else "unknown", "at": time.monotonic(), "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
             here()
             for old in list(items)[:-500]:
                 del items[old]
