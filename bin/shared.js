@@ -29,7 +29,9 @@ function stay(f,to){let y=null,box=null,his=false;const hand=()=>{his=true;},bac
 // By voice, from one touch to the next. Chrome sends the voice to Google, which makes the words.
 function voice(text,half,talk,note,rest){
   const Ear=window.SpeechRecognition||window.webkitSpeechRecognition;let ear=null,want=false;
-  const join=(t)=>{t=t.trim();if(t){text.value+=t;text.scrollTop=text.scrollHeight;}},keep=()=>{join(half.textContent);half.textContent="";};
+  const grow=()=>{text.style.height="auto";const extra=text.offsetHeight-text.clientHeight,max=Math.round(innerHeight*0.4),need=text.scrollHeight+extra;text.style.height=Math.min(need,max)+"px";text.style.overflowY=need>max?"auto":"hidden";};
+  text.addEventListener("input",grow);
+  const join=(t)=>{t=t.trim();if(t){text.value+=t;grow();text.scrollTop=text.scrollHeight;}},keep=()=>{join(half.textContent);half.textContent="";};
   function set(on,why){want=on&&!!Ear;talk.hidden=!Ear;label(talk,want?"wave":"mic",want?L("聞き取りを止める","Stop listening"):L("声で書く","Speak"));talk.classList.toggle("on",want);note.textContent=why||(want?L("聞いています。黙っても切れません","Listening. A silence does not end it"):Ear?rest:L("このブラウザーでは声を使えません。手で書いてください","This browser has no voice input. Please type"));
     if(!want){if(ear){const e=ear;ear=null;e.onresult=e.onend=e.onerror=null;e.abort();}keep();}else if(!ear)hear();}
   function hear(){const e=ear=new Ear(),began=Date.now();e.lang=L("ja-JP","en-US");e.continuous=e.interimResults=true;let done=0;
@@ -38,5 +40,5 @@ function voice(text,half,talk,note,rest){
     e.onend=()=>{if(ear!==e)return;keep();ear=null;if(want)setTimeout(()=>{if(want&&!ear)hear();},Date.now()-began<1000?1000:200);}; // Chrome ends after a silence: go on
     try{e.start();}catch(x){set(false,"聞き取りを始められません。もう一度押してください");}}
   talk.onclick=()=>set(!want);set(false);
-  return {start:()=>set(true),stop:()=>set(false),clear:()=>{set(false);text.value="";},able:!!Ear};
+  return {start:()=>set(true),stop:()=>set(false),clear:()=>{set(false);text.value="";grow();},grow,able:!!Ear};
 }

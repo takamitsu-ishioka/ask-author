@@ -8,7 +8,7 @@ button:hover{background:#ffffff20}button:active{transform:scale(.98)}button:disa
 button:focus-visible,textarea:focus-visible{outline:2px solid var(--me);outline-offset:2px}
 button svg{width:1.25em;height:1.25em;flex:none}
 .main{color:#14101f;border-color:transparent;background:linear-gradient(135deg,var(--me),color-mix(in srgb,var(--me) 65%,#ff6b9d));box-shadow:0 6px 24px color-mix(in srgb,var(--me) 35%,transparent)}.main:hover{background:linear-gradient(135deg,color-mix(in srgb,var(--me) 85%,#fff),var(--me))}
-textarea{display:block;width:100%;resize:none;font:inherit;color:inherit;background:#0b1020;border:1px solid var(--line);border-radius:16px;padding:12px 14px}textarea::placeholder{color:#7f89a8}
+textarea{display:block;width:100%;resize:none;box-sizing:border-box;overflow-y:hidden;max-height:40vh;transition:height .12s ease;font:inherit;color:inherit;background:#0b1020;border:1px solid var(--line);border-radius:16px;padding:12px 14px}textarea::placeholder{color:#7f89a8}
 a{color:#8ab8ff}.cap{color:var(--dim);font-size:14px}.half{color:#7fdcff;overflow-wrap:anywhere}.half:empty{display:none}
 .talk.on{background:#e11d4826;border-color:#fb718580;color:#ffd5dc}
 .wave{display:inline-flex;align-items:center;gap:3px;height:1.2em}.wave i{width:3px;height:100%;border-radius:2px;background:#fb7185;animation:wave 1s ease-in-out infinite}.wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}.wave i:nth-child(4){animation-delay:.45s}
