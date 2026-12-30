@@ -54,6 +54,10 @@ def is_(what, got, want=True):
 
 r, s = run("a", ["知っています"])
 is_("what it knows, it answers without looking", (r.returncode, r.stdout, len(s)), (0, "知っています\n", 1))
+r, s = run("6", ["refused", "答えます"])
+is_("it ended without a word: asked once more", (r.returncode, r.stdout, len(s)), (0, "答えます\n", 2))
+r, s = run("5", ["refused"])
+is_("without a word twice: no answer, and no third time", (r.returncode, r.stdout, len(s)), (5, "", 2))
 r, s = run("b", [[("search_shelf", {"words": "ライフレコーダー　作った"})], [("read_shelf", {"id": "a/new", "part": 2})], "答え"])
 found, part = results(s)
 is_("it looks, reads, and answers", (r.returncode, r.stdout), (0, "答え\n"))
