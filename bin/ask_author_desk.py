@@ -68,7 +68,7 @@ class Desk(BaseHTTPRequestHandler):
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/notice", "/draft", "/limit", "/closed", "/break", "/try", "/teach"):
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/seen", "/notice", "/draft", "/limit", "/closed", "/break", "/try", "/teach"):
             return self.give(400, {})
         try:
             o = json.loads(self.rfile.read(n))

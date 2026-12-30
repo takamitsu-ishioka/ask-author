@@ -54,6 +54,11 @@ is "closed: the limit stays" "$(desk limit '{"free":true}')" 409
 is "recorded, a break and a closed page: what he decided and what he missed, not what the Ghost answered" "$(python3 -c 'import json,sys; print([json.loads(l)["op"] for l in open(sys.argv[1])])' "$T/rec")" "['busy', 'busy', 'busy', 'busy']"
 ;;
 limit)
+is "the programs in the three pages can be read" "$(python3 -c '
+import re, subprocess
+for f in ("visitor", "author", "teach"):
+    s = re.findall(r"<script>(.*?)</script>", open(f"bin/{f}.html", encoding="utf-8").read(), re.S)[-1]
+    print(f, subprocess.run(["node", "--check", "-"], input=s, text=True, capture_output=True).returncode, end=" ")')" "visitor 0 author 0 teach 0 "
 code() { curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d '{"question":"料金は"}' "http://127.0.0.1:$F/ask"; }
 state 1 >/dev/null; sleep 1.5
 for i in 1 2 3 4 5 6 7 8; do code >/dev/null; done
@@ -80,7 +85,8 @@ is "visitors hear it too, though he is not here" "$(see "$(ask 好きな酒は)"
 is "taught: not on the missed list" "$(list '[o["missed"], o["taught"]]')" "[[], [{'question': '好きな酒は', 'answer': '日本酒'}]]"
 is "he corrects it" "$(desk teach '{"question":"好きな酒は","answer":"泡盛"}') $(try 好きな酒は)" "200 [True, '泡盛']"
 is "he takes it back" "$(desk teach '{"question":"好きな酒は","answer":""}') $(try 好きな酒は)" "200 [False, '資料には書いてありません。']"
-state 1 >/dev/null; sleep 1.3; K=$(ask "なぜ作った"); sleep 1.2; is "a visitor waits; he goes to teach" "$(desk notice "{\"id\":\"$K\"}") $(curl -s "http://127.0.0.1:$F/wait/$K" | get 'o["state"]+o["notice"]')" "200 askingいま、demo ghost に教えています。2～3分お待ちください"
+state 1 >/dev/null; sleep 1.3; K=$(ask "なぜ作った"); sleep 1.2; is "nobody says that he thinks before he sees it" "$(curl -s "http://127.0.0.1:$F/wait/$K" | get '"["+o["notice"]+"]"')" "[]"; is "he sees it: the visitor is told that he thinks" "$(desk seen "{\"id\":\"$K\"}") $(curl -s "http://127.0.0.1:$F/wait/$K" | get 'o["state"]+o["notice"]')" "200 asking山田が答えを考えています"
+is "a visitor waits; he goes to teach" "$(desk notice "{\"id\":\"$K\"}") $(curl -s "http://127.0.0.1:$F/wait/$K" | get 'o["state"]+o["notice"]')" "200 askingいま、demo ghost に教えています。2～3分お待ちください"
 desk teach '{"question":"なぜ作った","answer":"欲しかった"}' >/dev/null; is "taught: the Ghost answers the one who waits" "$(desk answer "{\"id\":\"$K\",\"text\":\"欲しかった\",\"how\":\"taught\"}") $(see "$K")" "200 taught 欲しかった"
 is "too late to say it" "$(desk notice "{\"id\":\"$K\"}")" 409
 is "no limit for him, and visitors' questions are not used up" "$(for i in 1 2 3 4 5 6 7 8 9 10 11 12; do desk try '{"question":"料金は"}'; echo -n ' '; done | tr ' ' '\n' | sort | uniq -c | tr -s ' ' | tail -1) $(state 'o["limit"]["used"]')" " 12 200 3"

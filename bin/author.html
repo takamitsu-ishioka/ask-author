@@ -17,7 +17,7 @@
 <div id="write" hidden><div id="mic" class="cap"></div><textarea id="text" rows="5" placeholder="話すと、ここに文字が出ます。手でも書けます"></textarea><div id="half" class="half"></div><button id="talk" class="talk"></button><button id="send" class="main"></button><button id="back"></button></div></div>
 <div id="talks" hidden><div class="cap">記者とのやり取り（新しい順）</div><div id="list"></div></div>
 <script src="/shared.js"></script><script>
-const $=(i)=>document.getElementById(i);let now=null,s=null,mode="",texts={},began=0; // mode: "own" or "draft"; each keeps its own words
+const $=(i)=>document.getElementById(i);let now=null,s=null,mode="",texts={},began=0;const told=new Set(); // mode: "own" or "draft"; each keeps its own words
 label($("own"),"mic","私が答える");label($("school"),"teach","demo ghost に教える");label($("think"),"ghost","Ghost に案を出してもらう");label($("no"),"no","答えない");label($("send"),"send","送る");label($("back"),"back","戻る");
 const v=voice($("text"),$("half"),$("talk"),$("mic"),"止まっています。声は Chrome（Google）が文字にします");
 const post=async(p,o)=>{$("bad").textContent="";try{const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)});if(!r.ok)$("bad").textContent=r.status===409?"この質問は、もう終わっています":"送れませんでした。もう一度押してください";return r.ok;}catch(e){$("bad").textContent="送れませんでした。もう一度押してください";return false;}finally{look();}};
@@ -28,6 +28,7 @@ function show(){
   if(!s.waiting.some((w)=>w.id===now)){now=s.waiting.length?s.waiting[0].id:null;v.clear();texts={};mode="";$("write").hidden=true;$("choose").hidden=false;} // the one on the screen stays there until it is done
   const w=s.waiting.find((w)=>w.id===now);$("card").hidden=!w;$("rest").hidden=!!w;if(!w)return;
   $("ask").textContent=w.question;$("sub").textContent=`${w.seconds} 秒前から待っています。${w.notice?"記者には「教えています」と伝えてあります":"急がなくて大丈夫です"}`;
+  if(!w.seen&&!told.has(w.id)&&document.visibilityState==="visible"){told.add(w.id);fetch("/seen",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:w.id})}).catch(()=>told.delete(w.id));} // the visitor is told only when it is really before his eyes
   if(mode!=="draft"||texts.ready)return;const wait=!w.asked||w.draft===null;$("text").hidden=$("send").hidden=wait;$("talk").hidden=wait||!v.able;
   if(wait)$("mic").textContent=`Ghost が考えています（${Math.floor((Date.now()-began)/1000)} 秒）`;else{texts.ready=true;$("text").value=w.draft;$("mic").textContent=w.draft?"Ghost の案です。手でも声でも直せます":"Ghost は案を出せませんでした。ここに書くか、「戻る」を押してください";}
 }
