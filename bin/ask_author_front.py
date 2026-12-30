@@ -12,6 +12,7 @@ LOCK, items, author = threading.Lock(), {}, {"until": 0}  # monotonic: the clock
 BUSY = "いま山田は手が離せません"
 TEACHING = "いま、demo ghost に教えています。2～3分お待ちください"
 THINKING = "山田が答えを考えています"
+LOOKING = "main ghost に聞いています"
 count = {"day": "", "by": {}, "all": 0, "free": False, "stopped": False}  # questions of today; free: the author took the limit off
 
 
@@ -71,7 +72,7 @@ class Front(BaseHTTPRequestHandler):
         if m:  # only the browser that asked knows this number
             with LOCK:
                 here(); i = items.get(m[1])
-                return self.give(200, {"state": i["state"], "answer": i["answer"], "notice": TEACHING if i.get("notice") else THINKING if i.get("seen") else "", "seconds": int(time.monotonic() - i["at"])}) if i else self.give(404, {})
+                return self.give(200, {"state": i["state"], "answer": i["answer"], "notice": TEACHING if i.get("notice") else THINKING if i.get("seen") else LOOKING if i["state"] == "asking" else "", "seconds": int(time.monotonic() - i["at"])}) if i else self.give(404, {})
         if self.path == "/home/waiting":
             if not self.home():
                 return self.give(403, {})

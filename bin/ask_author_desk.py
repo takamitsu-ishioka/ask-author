@@ -8,7 +8,7 @@ MARK, KEEP = re.compile(r"\s*\[\[ask_author\]\]\s*$"), threading.Lock()
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_author.png", "image/png"), "/icon_teach.png": ("icon_teach.png", "image/png"), "/teach": ("teach.html", "text/html")}
 TABS, SILENT = {}, 90  # a tab in the background speaks once a minute only
-drafts, state = {}, {"waiting": [], "talk": [], "limit": None, "break": False, "trouble": "まだつながっていません"}
+drafts, one, state = {}, threading.Lock(), {"waiting": [], "talk": [], "limit": None, "break": False, "trouble": "まだつながっていません"}
 
 
 def call(path, o=None):
@@ -17,15 +17,29 @@ def call(path, o=None):
         return json.load(a)
 
 
-def draft(k, question):  # this program sees the question only: it has no tools and nothing private to give away
-    r = subprocess.run([draft_cmd, taught_file, "ext-" + secrets.token_hex(8)], input=question, capture_output=True, text=True)
-    drafts[k] = r.stdout.strip() if r.returncode == 0 else ""
+def draft(k, question):  # the main ghost looks into the author's records; what it finds is shown to him only. One at a time
+    with one:
+        if not any(w["id"] == k for w in state["waiting"]):  # over before its turn came
+            return drafts.pop(k, None)
+        r = subprocess.run([draft_cmd, taught_file], input=question, capture_output=True, text=True)
+        try:
+            drafts[k] = json.loads(r.stdout)
+        except ValueError:
+            drafts[k] = {"answer": "", "sources": [], "note": "main ghost が動きませんでした"}
+
+
+def teach(question, answer):
+    with KEEP, open(taught_file, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "question": question, "answer": answer}, ensure_ascii=False) + "\n")
 
 
 def fetch():  # the home goes and gets; nothing outside can call the home
     while True:
         try:
             a = call("/home/waiting"); state.update(a, trouble="")
+            for w in state["waiting"]:  # demo ghost => main ghost, before it comes to the author
+                if w["id"] not in drafts:
+                    drafts[w["id"]] = None; threading.Thread(target=draft, args=(w["id"], w["question"]), daemon=True).start()
         except (OSError, ValueError) as e:
             state["trouble"] = f"質問の置き場につながりません（{type(e).__name__}）。つながるまで、自動で試します"
         time.sleep(1)
@@ -62,7 +76,7 @@ class Desk(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/state\?tab=([0-9a-f]{8})", self.path)
         if m:
             TABS[m[1]] = time.monotonic()
-            return self.give(200, {**state, "waiting": [{**w, "asked": w["id"] in drafts, "draft": drafts.get(w["id"])} for w in state["waiting"]]})
+            return self.give(200, {**state, "waiting": [{**w, "draft": drafts.get(w["id"])} for w in state["waiting"]]})
         if self.path == "/taught":
             got = taught(); missed = [t["question"] for t in state["talk"] if t["state"] in ("busy", "declined") and t["question"] not in got]
             return self.give(200, {"taught": [{"question": q, "answer": a} for q, a in reversed(got.items())], "missed": list(dict.fromkeys(reversed(missed)))})
@@ -70,7 +84,7 @@ class Desk(BaseHTTPRequestHandler):
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/seen", "/notice", "/draft", "/limit", "/closed", "/break", "/try", "/teach"):
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}") or self.headers.get("Content-Type") != "application/json" or not 0 < n < 20000 or self.path not in ("/answer", "/seen", "/notice", "/limit", "/closed", "/break", "/try", "/teach"):
             return self.give(400, {})
         try:
             o = json.loads(self.rfile.read(n))
@@ -92,17 +106,13 @@ class Desk(BaseHTTPRequestHandler):
                     return self.give(502, {}) if r.returncode else self.give(200, {"answer": MARK.sub("", r.stdout).strip(), "knows": not MARK.search(r.stdout)})
                 if not isinstance(o.get("answer"), str) or len(o["answer"]) > 4000:
                     return self.give(400, {})
-                with KEEP, open(taught_file, "a", encoding="utf-8") as f:
-                    f.write(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "question": q.strip(), "answer": o["answer"].strip()}, ensure_ascii=False) + "\n")
+                teach(q.strip(), o["answer"].strip())
                 return self.give(200, {})
-            if self.path == "/draft":  # only when the author asks for it; once at a time for one question
-                w = next((w for w in state["waiting"] if isinstance(o, dict) and w["id"] == o.get("id")), None)
-                if not w:
-                    return self.give(409, {})
-                if drafts.get(w["id"], "") == "":
-                    drafts[w["id"]] = None; threading.Thread(target=draft, args=(w["id"], w["question"]), daemon=True).start()
-                return self.give(200, {})
-            a = call("/home" + self.path, o); state.update(call("/home/waiting")); self.give(200, a)
+            w = next((w for w in state["waiting"] if isinstance(o, dict) and w["id"] == o.get("id")), None)
+            a = call("/home" + self.path, o)
+            if self.path == "/answer" and w and o["text"].strip() and o.get("how") != "taught":  # what he let out, the demo ghost knows from now on; "taught": the teaching page has kept it
+                teach(w["question"], o["text"].strip())
+            state.update(call("/home/waiting")); self.give(200, a)
         except urllib.error.HTTPError as e:
             self.give(e.code, {})
         except (OSError, ValueError):

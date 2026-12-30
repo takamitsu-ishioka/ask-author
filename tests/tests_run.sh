@@ -30,18 +30,17 @@ is "known: the Ghost answers" "$(see "$(ask 料金は)")" "ghost 無料です。
 is "his page is not open: he is busy" "$(see "$(ask 好きな酒は)")" "busy いま山田は手が離せません"
 state 1 >/dev/null; sleep 1.3; is "he opens it, and sees what he missed" "$(state '[o["talk"][-1]["state"], o["talk"][-1]["question"]]')" "['busy', '好きな酒は']"; sleep 0.5
 is "known: still the Ghost" "$(see "$(ask 料金は)" | cut -d' ' -f1)" ghost
-A=$(ask "なぜライフレコーダーを作ったのですか"); B=$(ask "好きな酒は"); sleep 2.5
-is "unknown: the visitor waits" "$(see "$A")" "asking "
-is "the author sees both; nobody thinks before he asks" "$(state '[len(o["waiting"]), [w["asked"] for w in o["waiting"]]]')" "[2, [False, False]]"
-is "he asks for a draft: it is being written" "$(desk draft "{\"id\":\"$A\"}") $(state 'o["waiting"][0]["draft"]')" "200 None"; sleep 2.5
-is "the draft is there, for him only" "$(state '[o["waiting"][0]["draft"][:4], o["waiting"][1]["asked"]]') $(see "$A")" "['自分がい', False] asking "
-is "a draft for an unknown question is refused" "$(desk draft '{"id":"x"}')" 409
+A=$(ask "なぜライフレコーダーを作ったのですか"); B=$(ask "好きな酒は"); sleep 1.2
+is "unknown: the visitor waits, and is told who is asked" "$(see "$A")$(curl -s "http://127.0.0.1:$F/wait/$A" | get 'o["notice"]')" "asking main ghost に聞いています"
+is "the main ghost looks first, unasked; the author sees both" "$(state '[w["draft"] for w in o["waiting"]]')" "[None, None]"; sleep 4.5
+is "the draft is there, for him only; nothing found is said too" "$(state '[[w["draft"]["answer"], len(w["draft"]["sources"])] for w in o["waiting"]]') $(see "$A")" "[['自分が欲しかったからです。', 1], ['', 0]] asking "
 is "the author sends his own words" "$(desk answer "{\"id\":\"$A\",\"text\":\"欲しかったから\",\"how\":\"own\"}") $(see "$A")" "200 author 欲しかったから"
 is "a second answer is refused" "$(desk answer "{\"id\":\"$A\",\"text\":\"別の答え\"}") $(see "$A")" "409 author 欲しかったから"
 is "the author does not answer" "$(desk answer "{\"id\":\"$B\",\"text\":\"\"}") $(see "$B" | cut -d' ' -f1)" "200 declined"
+is "what he let out, the demo ghost knows now; what he declined, it does not" "$(see "$(ask "なぜライフレコーダーを作ったのですか")")$(grep -c 好きな酒 "$T/taught" || true)" "ghost 欲しかったから0"
 is "a visitor cannot see the questions, take the limit off, or answer" "$(for p in waiting; do curl -s -o /dev/null -w '%{http_code} ' "http://127.0.0.1:$F/home/$p"; done; for p in limit answer; do curl -s -o /dev/null -w '%{http_code} ' "${J[@]}" -H 'X-Home-Token: x' -d '{"on":true}' "http://127.0.0.1:$F/home/$p"; done)" "403 403 403 "
 is "another site cannot use the author's page" "$(curl -s -o /dev/null -w '%{http_code} ' -d '{"free":true}' "http://127.0.0.1:$D/limit"; curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "http://127.0.0.1:$D/state?tab=0123abcd")" "400 403"
-is "he sees all that was said, also what the Ghost answered" "$(state '[[t["state"], t["question"][:3]] for t in o["talk"]]')" "[['ghost', '料金は'], ['busy', '好きな'], ['ghost', '料金は'], ['author', 'なぜラ'], ['declined', '好きな']]"
+sleep 1.3; is "he sees all that was said, also what the Ghost answered" "$(state '[[t["state"], t["question"][:3]] for t in o["talk"]]')" "[['ghost', '料金は'], ['busy', '好きな'], ['ghost', '料金は'], ['author', 'なぜラ'], ['declined', '好きな'], ['ghost', 'なぜラ']]"
 is "recorded: what he decided and what he missed, not what the Ghost answered" "$(python3 -c 'import json,sys; print([json.loads(l)["op"] for l in open(sys.argv[1])])' "$T/rec")" "['busy', 'author', 'declined']"
 ;;
 break)
@@ -86,7 +85,7 @@ is "visitors hear it too, though he is not here" "$(see "$(ask 好きな酒は)"
 is "taught: not on the missed list" "$(list '[o["missed"], o["taught"]]')" "[[], [{'question': '好きな酒は', 'answer': '日本酒'}]]"
 is "he corrects it" "$(desk teach '{"question":"好きな酒は","answer":"泡盛"}') $(try 好きな酒は)" "200 [True, '泡盛']"
 is "he takes it back" "$(desk teach '{"question":"好きな酒は","answer":""}') $(try 好きな酒は)" "200 [False, '資料には書いてありません。']"
-state 1 >/dev/null; sleep 1.3; K=$(ask "なぜ作った"); sleep 1.2; is "nobody says that he thinks before he sees it" "$(curl -s "http://127.0.0.1:$F/wait/$K" | get '"["+o["notice"]+"]"')" "[]"; is "he sees it: the visitor is told that he thinks" "$(desk seen "{\"id\":\"$K\"}") $(curl -s "http://127.0.0.1:$F/wait/$K" | get 'o["state"]+o["notice"]')" "200 asking山田が答えを考えています"
+state 1 >/dev/null; sleep 1.3; K=$(ask "なぜ作った"); sleep 1.2; is "nobody says that he thinks before he sees it" "$(curl -s "http://127.0.0.1:$F/wait/$K" | get '"["+o["notice"]+"]"')" "[main ghost に聞いています]"; is "he sees it: the visitor is told that he thinks" "$(desk seen "{\"id\":\"$K\"}") $(curl -s "http://127.0.0.1:$F/wait/$K" | get 'o["state"]+o["notice"]')" "200 asking山田が答えを考えています"
 is "a visitor waits; he goes to teach" "$(desk notice "{\"id\":\"$K\"}") $(curl -s "http://127.0.0.1:$F/wait/$K" | get 'o["state"]+o["notice"]')" "200 askingいま、demo ghost に教えています。2～3分お待ちください"
 desk teach '{"question":"なぜ作った","answer":"欲しかった"}' >/dev/null; is "taught: the Ghost answers the one who waits" "$(desk answer "{\"id\":\"$K\",\"text\":\"欲しかった\",\"how\":\"taught\"}") $(see "$K")" "200 taught 欲しかった"
 is "too late to say it" "$(desk notice "{\"id\":\"$K\"}")" 409
