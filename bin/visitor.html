@@ -22,7 +22,7 @@ h1{font-size:21px;line-height:1.3;margin:0;letter-spacing:.02em}
 form{padding-bottom:18px}.row{display:flex;gap:10px;margin-top:10px}.row .main{margin-left:auto;min-width:120px}#mic{margin-top:6px}
 .meter{display:inline-flex;align-items:center;gap:.55em;align-self:center;margin-left:auto;padding:.3em .7em;background:#0d1117;border-radius:999px;font-family:ui-monospace,Consolas,monospace;font-size:13px;color:#8b949e;white-space:nowrap}.meter[hidden]{display:none}.meter:not([hidden])+.main{margin-left:0}
 .meter .segs{display:inline-flex;gap:3px}.meter .seg{width:7px;height:14px;border-radius:2px;background:#21262d;transition:background .4s,box-shadow .4s}.meter .seg.on{box-shadow:0 0 6px currentColor}.meter b{color:#e6edf3;font-weight:600}
-@media(max-width:480px){.row{flex-wrap:wrap}.meter{order:3;margin:0 0 0 auto}}</style>
+@media(max-width:480px){.row{flex-wrap:wrap}.meter{order:3;margin:0 0 0 auto}.meter:not([hidden])+.main{margin-left:auto}}</style>
 <header><img src="/icon.png" alt=""><div><h1>Ghost に聞く</h1><div class="cap">JibunDev の作者の分身です（試作）</div></div></header>
 <div id="log"><div class="hello" id="hello"><b>作者の分身が、お答えします。</b>知らないことは、作者に聞きます。</div></div>
 <form id="f"><div class="half" id="half"></div><textarea id="text" rows="2" maxlength="2000" placeholder="質問を、書くか話してください" autofocus></textarea><div class="row"><button type="button" id="talk" class="talk"></button><span class="meter" id="meter" hidden><span class="segs" id="segs"></span><span id="left"></span></span><button id="ask" class="main">聞く</button></div><div id="mic" class="cap"></div></form>
