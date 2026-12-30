@@ -1,5 +1,12 @@
-"""Not to be called by itself; see ask_author_ghost.sh."""
-import re, sys
+"""Tidy the Ghost's answer, and decide by words, not by AI, that it does not know. Called by ask_author_ghost.sh with: answer|draft"""
+import re
+import sys
 
-s = sys.stdin.read(); ask = "[[ask_author]]" in s and sys.argv[1] == "answer"
-print(re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]*\[\[(?:ask_author|audience:\w+)\]\]", "", s)).strip() + ("\n[[ask_author]]" if ask else ""))
+s = sys.stdin.read()
+answering = sys.argv[1] == "answer"
+ask = answering and "[[ask_author]]" in s
+text = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]*\[\[(?:ask_author|audience:\w+)\]\]", "", s)).strip()
+# The Ghost sometimes says it does not know and then guesses, without the mark (seen 2026-12-30). Its own words give it away.
+if answering and not ask and re.search(r"(?:資料|文書|記録)に(?:は|も)?[^。\n]{0,20}(?:ありません|いません|ない|見当たり|見つかり)|(?:書いて|載って)(?:は)?(?:ありません|いません)|推測です|推測になります", text):
+    text, ask = "資料には書いてありません。", True
+print(text + ("\n[[ask_author]]" if ask else ""))
