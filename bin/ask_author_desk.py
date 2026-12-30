@@ -103,7 +103,7 @@ class Desk(BaseHTTPRequestHandler):
                     return self.give(400, {})
                 if self.path == "/try":
                     r = subprocess.run([ghost_cmd, taught_file, "ext-" + secrets.token_hex(8)], input=q.strip(), capture_output=True, text=True)
-                    return self.give(502, {}) if r.returncode else self.give(200, {"answer": MARK.sub("", r.stdout).strip(), "knows": not MARK.search(r.stdout)})
+                    return self.give(503 if r.returncode == 3 else 502, {}) if r.returncode else self.give(200, {"answer": MARK.sub("", r.stdout).strip(), "knows": not MARK.search(r.stdout)})
                 if not isinstance(o.get("answer"), str) or len(o["answer"]) > 4000:
                     return self.give(400, {})
                 teach(q.strip(), o["answer"].strip())

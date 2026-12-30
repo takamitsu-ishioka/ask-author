@@ -66,6 +66,8 @@ is "ten questions a day, then no more" "$(for i in 9 10 11 12; do code; echo -n 
 is "the author sees that the visitor is stopped" "$(state '[o["limit"]["stopped"], o["limit"]["used"]]')" "[True, 10]"
 is "he takes the limit off" "$(desk limit '{"free":true}') $(code) $(code) $(state '[o["limit"]["free"], o["limit"]["stopped"], o["limit"]["used"]]')" "200 200 200 [True, False, 10]"
 desk closed '{"tab":"0123abcd"}' >/dev/null; sleep 7; is "he closes it: the limit is back" "$(code)" 429
+state 1 >/dev/null; sleep 1.3; desk limit '{"free":true}' >/dev/null
+is "no money left: said to both, until an answer comes" "$(curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d '{"question":"残高切れ"}' "http://127.0.0.1:$F/ask") $(desk try '{"question":"残高切れ"}') $(sleep 1.3; state 'o["empty"]') $(code) $(sleep 1.3; state 'o["empty"]')" "503 503 True 200 False"
 is "a visitor cannot take it off" "$(curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d '{"free":true}' "http://127.0.0.1:$F/home/limit")" 403
 ;;
 cut)

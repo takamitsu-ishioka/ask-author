@@ -10,6 +10,7 @@ for line in open(sys.argv[1], encoding="utf-8") if os.path.exists(sys.argv[1]) e
 print(got) if got else sys.exit(1)
 P
 case "$Q" in
+  残高切れ) exit 3 ;;
   *料金*|*いくら*) echo "無料です。気が向いたら、ご寄付をお願いします。" ;;
   *) printf '資料には書いてありません。\n[[ask_author]]\n' ;;
 esac

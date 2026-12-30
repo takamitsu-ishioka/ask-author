@@ -13,7 +13,7 @@ BUSY = "いま山田は手が離せません"
 TEACHING = "いま、demo ghost に教えています。2～3分お待ちください"
 THINKING = "山田が答えを考えています"
 LOOKING = "main ghost に聞いています"
-count = {"day": "", "by": {}, "all": 0, "free": False, "stopped": False}  # questions of today; free: the author took the limit off
+count = {"day": "", "by": {}, "all": 0, "free": False, "stopped": False, "empty": False}  # empty: the money for the AI is used up; questions of today; free: the author took the limit off
 
 
 def today():
@@ -79,7 +79,7 @@ class Front(BaseHTTPRequestHandler):
             with LOCK:
                 author["until"] = time.monotonic() + 10 if self.headers.get("X-Author-Open") == "1" else 0
                 today(); here()
-                return self.give(200, {"limit": {"free": count["free"], "stopped": count["stopped"], "used": max(count["by"].values(), default=0), "each": EACH, "used_all": count["all"], "all": ALL}, "waiting": [{"id": k, "notice": bool(i.get("notice")), "seen": bool(i.get("seen")), "question": i["question"], "seconds": int(time.monotonic() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
+                return self.give(200, {"empty": count["empty"], "limit": {"free": count["free"], "stopped": count["stopped"], "used": max(count["by"].values(), default=0), "each": EACH, "used_all": count["all"], "all": ALL}, "waiting": [{"id": k, "notice": bool(i.get("notice")), "seen": bool(i.get("seen")), "question": i["question"], "seconds": int(time.monotonic() - i["at"])} for k, i in items.items() if i["state"] == "asking"],
                                        # all that was said, also what the Ghost answered by itself; the newest 50
                                        "talk": [{"id": k, "question": i["question"], "state": i["state"], "answer": i["answer"]} for k, i in items.items()][-50:]})
         self.give(404, {})
@@ -132,7 +132,9 @@ class Front(BaseHTTPRequestHandler):
             with LOCK:
                 if counted and count["by"].get(who):  # not answered: not counted
                     count["by"][who] -= 1; count["all"] -= 1
-            return self.give(502, {})
+            count["empty"] = r.returncode == 3
+            return self.give(503 if count["empty"] else 502, {})
+        count["empty"] = False
         with LOCK:
             unknown, text = bool(MARK.search(r.stdout)), MARK.sub("", r.stdout).strip()
             k = secrets.token_hex(16); items[k] = {"question": q.strip(), "at": time.monotonic(), "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
