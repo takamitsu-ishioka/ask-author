@@ -1,0 +1,9 @@
+# repository	kind	base of its pages (- none)	files (whole path)	never
+~/projects/zenn-content	作者の Zenn 記事	zenn	articles/[^/]+\.md	^$
+~/projects/jibundev	JibunDev の文書	https://jibundev.starship.jp/	.*\.md	\.en\.md$|AGENTS|CLAUDE|SKILL|^assets/|^bin/|^intro_source/|目次|^paper/inquiry
+~/projects/life-recorder	ライフレコーダーの説明	-	README\.md	^$
+~/projects/sobayonin	側用人の説明	-	README\.md	^$
+~/projects/vital	JibunDevVital の説明	-	README\.md	^$
+~/projects/platon	PLATON の説明	-	README\.md	^$
+~/projects/llint	LLint の説明	-	(README|examples/.*)\.md	^$
+~/ghost	Ghost の説明	-	(README\.ja|docs/(civilization|idea)\.ja)\.md	^$

@@ -54,6 +54,8 @@ class Desk(BaseHTTPRequestHandler):
             return self.give(403, {})
         if self.path == "/":
             return self.give(200, open(page, encoding="utf-8").read(), "text/html")
+        if self.path == "/both":  # while developing: the visitor on the left, the author on the right
+            return self.give(200, open(os.path.join(os.path.dirname(page), "both.html"), encoding="utf-8").read().replace("@FRONT@", front), "text/html")
         if self.path in BESIDE:
             name, kind = BESIDE[self.path]
             return self.give(200, open(os.path.join(os.path.dirname(page), name), "rb").read(), kind)

@@ -15,6 +15,6 @@ cp -r "$4" "$T/m"; mkdir "$T/m/zz_author"; cp "$HERE/ghost_rules.md" "$T/m/zz_au
 [ -e "$8" ] || : >>"$8"; "$HOME/ghost/bin/ghost_taught_print.sh" <"$8" >"$T/m/zz_author/taught.md" # the same text that the standard Ghost reads
 { [ "$1" = answer ] || printf '【答えの案】'; cat; } >"$T/q"
 code=0; "$2/bin/ghost_public_answer.sh" "$3" "$T/m" "$5" "$6" "$9" "訪問者" <"$T/q" >"$T/a" 2>"$T/e" || code=$?
-{ printf '%s %s exit=%s ' "$(date '+%F %T')" "$1" "$code"; grep -o 'usage: .*' "$T/e" || echo "no usage"; } >>"$7"
+{ printf '%s %s exit=%s ' "$(date '+%F %T')" "$1" "$code"; grep -o 'usage: .*' "$T/e" || echo "no usage"; grep -o 'looked: .*' "$T/e" | sed 's/^/  /' || true; } >>"$7"
 [ "$code" = 0 ] || { cat "$T/e" >&2; exit "$code"; }
 python3 "$HERE/ask_author_ghost.py" "$1" <"$T/a"
