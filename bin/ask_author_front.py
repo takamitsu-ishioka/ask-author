@@ -73,6 +73,10 @@ class Front(BaseHTTPRequestHandler):
             with LOCK:
                 here(); i = items.get(m[1])
                 return self.give(200, {"state": i["state"], "answer": i["answer"], "notice": TEACHING if i.get("notice") else THINKING if i.get("seen") else LOOKING if i["state"] == "asking" else "", "seconds": int(time.monotonic() - i["at"])}) if i else self.give(404, {})
+        if self.path == "/quota":  # for the meter: how many this visitor can still ask today
+            with LOCK:
+                today(); here()
+                return self.give(200, {"free": count["free"], "limit": EACH, "remaining": max(0, min(EACH - count["by"].get(self.client_address[0], 0), ALL - count["all"]))})
         if self.path == "/home/waiting":
             if not self.home():
                 return self.give(403, {})

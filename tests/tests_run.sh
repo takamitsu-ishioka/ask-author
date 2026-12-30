@@ -62,10 +62,13 @@ for f in ("visitor", "author", "teach"):
 code() { curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d '{"question":"料金は"}' "http://127.0.0.1:$F/ask"; }
 state 1 >/dev/null; sleep 1.5
 for i in 1 2 3 4 5 6 7 8; do code >/dev/null; done
+quota() { curl -s "http://127.0.0.1:$F/quota" | get '[o["free"], o["remaining"], o["limit"]]'; }
+is "the meter: eight are used" "$(quota)" "[False, 2, 10]"
 is "ten questions a day, then no more" "$(for i in 9 10 11 12; do code; echo -n ' '; done)" "200 200 429 429 "; sleep 1.2
 is "the author sees that the visitor is stopped" "$(state '[o["limit"]["stopped"], o["limit"]["used"]]')" "[True, 10]"
 is "he takes the limit off" "$(desk limit '{"free":true}') $(code) $(code) $(state '[o["limit"]["free"], o["limit"]["stopped"], o["limit"]["used"]]')" "200 200 200 [True, False, 10]"
-desk closed '{"tab":"0123abcd"}' >/dev/null; sleep 7; is "he closes it: the limit is back" "$(code)" 429
+is "the meter: no limit" "$(quota)" "[True, 0, 10]"
+desk closed '{"tab":"0123abcd"}' >/dev/null; sleep 7; is "he closes it: the limit is back" "$(code) $(quota)" "429 [False, 0, 10]"
 state 1 >/dev/null; sleep 1.3; desk limit '{"free":true}' >/dev/null
 is "no money left: said to both, until an answer comes" "$(curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d '{"question":"残高切れ"}' "http://127.0.0.1:$F/ask") $(desk try '{"question":"残高切れ"}') $(sleep 1.3; state 'o["empty"]') $(code) $(sleep 1.3; state 'o["empty"]')" "503 503 True 200 False"
 is "a visitor cannot take it off" "$(curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d '{"free":true}' "http://127.0.0.1:$F/home/limit")" 403
