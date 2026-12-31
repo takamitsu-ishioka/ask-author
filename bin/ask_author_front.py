@@ -118,6 +118,10 @@ class Front(BaseHTTPRequestHandler):
     def home(self):
         return secrets.compare_digest(self.headers.get("X-Home-Token", "").encode(), TOKEN.encode())
 
+    def who(self):  # whose questions are counted together. Production: everyone comes through Caddy on this machine, so the visitor is the last address Caddy wrote; what a visitor writes there himself is not believed
+        told = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() if QUEUE and self.client_address[0] == "127.0.0.1" else ""
+        return told or self.client_address[0]
+
     def body(self):
         n = int(self.headers.get("Content-Length") or 0)
         if not 0 < n <= 20000 or not self.headers.get("Content-Type", "").startswith("application/json"):  # a form of another site cannot send JSON
@@ -150,7 +154,7 @@ class Front(BaseHTTPRequestHandler):
         if self.path == "/quota":  # for the meter: how many this visitor can still ask today
             with LOCK:
                 today(); here()
-                return self.give(200, {"free": count["free"], "limit": EACH, "remaining": max(0, min(EACH - count["by"].get(self.client_address[0], 0), ALL - count["all"])), "later": bool(QUEUE)})
+                return self.give(200, {"free": count["free"], "limit": EACH, "remaining": max(0, min(EACH - count["by"].get(self.who(), 0), ALL - count["all"])), "later": bool(QUEUE)})
         if self.path == "/home/waiting":
             if not self.home():
                 return self.give(403, {})
@@ -212,7 +216,7 @@ class Front(BaseHTTPRequestHandler):
             return self.give(400, {})
         if name:  # another name in the same browser is another talk
             talk = hashlib.sha256(f"{talk}\n{name}".encode()).hexdigest()[:16]
-        who = self.client_address[0]
+        who = self.who()
         with LOCK:
             today(); here()
             counted = not count["free"]  # what is asked while the limit is off does not use up the day of the others

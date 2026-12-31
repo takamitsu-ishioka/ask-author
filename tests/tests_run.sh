@@ -36,6 +36,10 @@ queue)  # production: the front mirrors an escalated question to a local queue; 
   is "the queue is swept after the answer is delivered" "$(ls "$T/q/asked" | wc -l) $(ls "$T/q/answered" | wc -l)" "0 0"
   kill "$FQ"; sleep 2; bin/ask_author_front.sh "$Fq" tests/stub_answer.sh "$T/token" "$T/rec2" 10 30 "$T/taught" "$T/q" 2>/dev/null & P+=($!); up "$Fq"  # the front restarts: memory is empty
   is "a visitor who left finds the answer after a restart (kept durably)" "$(curl -s "http://127.0.0.1:$Fq/wait/$K" | get 'o["state"]+" "+o["answer"]')" "author 青です。"
+  from() { curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -H "X-Forwarded-For: $1" -d '{"question":"料金は"}' "http://127.0.0.1:$Fq/ask"; }
+  for _ in $(seq 10); do from 203.0.113.1 >/dev/null; done
+  is "one visitor used up his day; another can still ask; a made-up address does not help" "$(from 203.0.113.1) $(from 203.0.113.2) $(from "198.51.100.9, 203.0.113.1")" "429 200 429"
+  is "the meter is each visitor's own" "$(for v in 1 2 3; do curl -s -H "X-Forwarded-For: 203.0.113.$v" "http://127.0.0.1:$Fq/quota" | get 'o["remaining"]'; done | xargs)" "0 9 10"
   ;;
 talk)
 is "known: the Ghost answers" "$(see "$(ask 料金は)")" "ghost 無料です。気が向いたら、ご寄付をお願いします。"
