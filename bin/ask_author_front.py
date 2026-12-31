@@ -66,7 +66,7 @@ def enqueue(k, i):  # production: an escalated question is also written to queue
     if not QUEUE:
         return
     try:
-        d = json.dumps({"id": k, "name": i["name"], "question": i["question"], "context": i.get("context", ""), "conversation_id": "ext-" + i["talk"], "time": i["time"]}, ensure_ascii=False)
+        d = json.dumps({"id": k, "name": i["name"], "question": i["question"], "conversation_id": "ext-" + i["talk"], "time": i["time"]}, ensure_ascii=False)
         os.makedirs(os.path.join(QUEUE, "asked"), exist_ok=True)
         p = os.path.join(QUEUE, "asked", k + ".json"); old = os.umask(0o077)
         try:
@@ -225,7 +225,7 @@ class Front(BaseHTTPRequestHandler):
         with LOCK:
             unknown, text = bool(MARK.search(r.stdout)), MARK.sub("", r.stdout).strip()
             kind = KIND.search(text); text = KIND.sub("", text).strip()
-            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "name": name, "talk": talk, "time": time.strftime("%Y-%m-%d %H:%M"), "kind": kind[1] if kind else "unknown", "at": time.monotonic(), "context": ctx, "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
+            k = secrets.token_hex(16); items[k] = {"question": q.strip(), "name": name, "talk": talk, "time": time.strftime("%Y-%m-%d %H:%M"), "kind": kind[1] if kind else "unknown", "at": time.monotonic(), "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
             here()
             if items[k]["state"] == "asking":
                 enqueue(k, items[k])  # production: also put it in the queue for the remote desk

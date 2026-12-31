@@ -16,7 +16,6 @@
   .card { background: #fff8; border: 1px solid #0002; border-radius: 12px; padding: 18px 20px; margin: 0 0 16px; }
   @media (prefers-color-scheme: dark) { .card { background: #2622; } }
   .who { font-size: 13px; color: #6b6558; margin-bottom: 4px; }
-  .ctx { font-size: 13px; color: #6b6558; margin: 0 0 10px; padding-left: 10px; border-left: 2px solid #0003; }
   .q { font-size: 17px; font-weight: 600; margin: 0 0 14px; white-space: pre-wrap; }
   .note { background: #f3e3c6; color: #6b4a16; border-radius: 8px; padding: 8px 12px; font-size: 14px; margin: 0 0 12px; }
   @media (prefers-color-scheme: dark) { .note { background: #3a2f18; color: #e3c893; } }
@@ -71,7 +70,6 @@ function render(waiting) {
   let body = "";
   body += `<div class="who">${esc(w.name || "名無し")} さん${w.time ? "・" + esc(w.time) : ""}</div>`;
   body += `<div class="q">${esc(w.question)}</div>`;
-  if (w.context) body += `<div class="ctx">見ているもの（本人の申告・未確認）: ${esc(w.context)}</div>`;
   if (d === null || d === undefined) {
     body += `<div class="drafting">main ghost が記録をのぞいて下書きしています…（見えるのはあなただけです）</div>`;
     main.innerHTML = `<div class="card">${body}</div>`;
