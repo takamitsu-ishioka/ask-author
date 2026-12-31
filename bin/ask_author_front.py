@@ -6,6 +6,7 @@ port, answer_cmd, token_file, record, page = int(sys.argv[1]), sys.argv[2], sys.
 EACH, ALL = int(sys.argv[6]), int(sys.argv[7])
 TAUGHT = sys.argv[8]
 QUEUE = (sys.argv[9].strip() if len(sys.argv) > 9 else "")  # production: a local queue dir (asked/ answered/); "" = local mode, the desk uses /home/*
+CONV = os.path.join(os.path.dirname(QUEUE.rstrip("/")), "conversations") if QUEUE else ""  # conversations live beside the queue (both under ask_author_try/); "" in local mode
 DELIVERED = os.path.join(QUEUE, "delivered") if QUEUE else ""  # production: a delivered answer is kept here, so a visitor who left can come back and still get it
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_visitor.png", "image/png"), "/icon_author.png": ("icon_author.png", "image/png")}
@@ -187,6 +188,19 @@ class Front(BaseHTTPRequestHandler):
                     deliver(str(o.get("id")), i, o["text"], o.get("how"))
                 return self.give(200, {})
             return self.give(400, {})
+        if self.path == "/forget":  # the visitor pressed "start over": forget the abandoned conversation's record (not any pending escalation, so its answer stays reusable)
+            talk = o.get("talk") if o else None
+            name = " ".join(o["name"].split()) if o and isinstance(o.get("name"), str) else ""
+            if not isinstance(talk, str) or not re.fullmatch(r"[0-9a-f]{16}", talk) or len(name) > 32 or not name.isprintable():
+                return self.give(400, {})
+            if name:  # the conversation id is hashed from talk+name, as in /ask
+                talk = hashlib.sha256(f"{talk}\n{name}".encode()).hexdigest()[:16]
+            if CONV:
+                try:
+                    os.remove(os.path.join(CONV, "ext-" + talk + ".jsonl"))
+                except OSError:
+                    pass
+            return self.give(200, {})
         q = o.get("question") if o and self.path == "/ask" else None
         if not isinstance(q, str) or not 0 < len(q.strip()) <= 2000:
             return self.give(400, {})
