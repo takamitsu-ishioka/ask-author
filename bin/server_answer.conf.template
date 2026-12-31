@@ -1,0 +1,10 @@
+# ask_author_server_answer.sh の設定。server_answer.conf.template をコピーして _server_answer.conf にして、この server の実際の道具・置き場を書く。
+# 配備スクリプト（ask_author_server_setup.sh）が自動で書く。これは手で書くときの雛形。
+# _server_answer.conf は gitignore（server 固有・二次情報）。鍵は含めない（鍵は /home/ghost/ghost/.env、ghost だけが読む）。
+GHOST_SH=/home/ghost/ask_author/bin/ask_author_ghost.sh   # 配備した ask_author_ghost.sh
+GHOST_DIR=/home/ghost/ghost                                # 本物の ghost リポジトリ（bin/ghost_public_answer.sh をローカル実行）
+PERSONA_DIR=/home/ghost/constitution                       # 憲法（persona）
+MATERIAL_DIR=/home/ghost/material_first                    # 材料（記事など）
+MODEL=claude-sonnet-5-5                                     # demo ghost のモデル
+CONV_DIR=/home/ghost/ask_author_try/conversations          # 会話の置き場（隣に shelf.jsonl が要る）
+USAGE_FILE=/home/ghost/ask_author/_usage.log               # 1 問ごとの費用ログ
