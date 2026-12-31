@@ -1,0 +1,7 @@
+# The author's PC paths for main_ghost_local_draft.sh.
+# Copy this file to ../_main_ghost_local (one level up, next to _shelf.jsonl) and edit the paths.
+# _main_ghost_local is not committed to git (ignored by the _* rule).
+TALKS_DIR=~/_dialogue_log
+MEMOS_DIR=~/memory
+GHOST_BIN_DIR=~/ghost/bin
+MODEL=claude-opus-5-6
