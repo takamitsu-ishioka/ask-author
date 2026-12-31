@@ -44,7 +44,8 @@ fi
 sudo install -d -o ghost -g ghost -m 755 $A $A/bin
 sudo rsync -a ~/ask_author_in/bin/ $A/bin/
 sudo chown -R ghost:ghost $A
-sudo chmod +x $A/bin/*.sh
+# グロブは root の find で展開する（/home/ghost は 700 で、ssh ユーザーのシェルからは覗けない）
+sudo find $A/bin -name '*.sh' -exec chmod +x {} +
 sudo find $A/bin -name '*.py' -exec chmod -x {} +
 rm -rf ~/ask_author_in
 # トークン・教えた記録・使用ログ・やり取りの記録（無ければ作る。冪等）
