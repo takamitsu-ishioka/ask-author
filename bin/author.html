@@ -1,22 +1,22 @@
 <!DOCTYPE html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>作者の手元（試作）</title>
 <link rel="icon" href="/icon.png"><link rel="stylesheet" href="/shared.css">
-<style>:root{--me:var(--amber)}body{max-width:500px;margin:0 auto;padding:16px;font-size:18px}
-#top{display:flex;align-items:center;gap:12px}#top img{width:42px;height:42px;border-radius:12px}#say{flex:1;font-weight:700;line-height:1.4}
+<style>:root{--me:var(--amber)}html,body{height:100%}body{max-width:500px;margin:0 auto;padding:16px;font-size:18px;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden}
+#top{display:flex;align-items:center;gap:12px;flex:none}#panel{flex:0 1 auto;min-height:0;overflow-y:auto;max-height:62%}#top img{width:42px;height:42px;border-radius:12px}#say{flex:1;font-weight:700;line-height:1.4}
 #say::before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:50%;background:#5b6480}.live #say::before{background:#ff4d6d;box-shadow:0 0 12px #ff4d6d;animation:live 1.6s infinite}@keyframes live{50%{opacity:.35}}
 #limit{display:flex;align-items:center;gap:12px;margin-top:14px;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:16px;font-size:15px}#limit span{flex:1;line-height:1.4}#limit button{padding:8px 13px;font-size:15px}#limit.free{border-color:#fb7185aa;color:#ffc2cb}#limit.stopped{border-color:var(--amber);background:#ffb5471f}
 #break{padding:9px 14px;font-size:15px}#bad{color:#ff9aa8}#card,.card{margin-top:18px;padding:20px;border:1px solid var(--line);border-radius:24px;background:var(--card);box-shadow:0 18px 50px #0008;animation:come .35s}
 #ask{font-size:24px;line-height:1.5;font-weight:700;overflow-wrap:anywhere}#sub{margin-top:4px;font-variant-numeric:tabular-nums}
 #card button,.card button{width:100%;margin-top:12px;padding:16px}#answer{margin-top:14px;padding:14px;border:1px solid #a78bfa99;border-radius:16px;background:#1c1838;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}#what{font-size:20px;font-weight:700;margin:6px 0}#quote{margin-bottom:12px;padding-left:10px;border-left:3px solid var(--line);overflow-wrap:anywhere}#may2{margin:14px 0 0;font-weight:700}#from{margin-top:10px;font-size:15px}#from summary{cursor:pointer}#quotes div{margin-top:8px;padding-left:10px;border-left:3px solid var(--line);overflow-wrap:anywhere}#quotes .bad{border-color:#ff4d6d;color:#ffc2cb}#note{margin-top:10px}#may{margin:14px 0 0;font-weight:700}
-#talks{margin-top:26px}#talks .one{padding:12px 4px;border-top:1px solid var(--line);font-size:16px;overflow-wrap:anywhere}#talks .one b{display:block}
+#talks{flex:1 1 0;min-height:0;overflow-y:auto;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}#talks .one{padding:12px 4px;border-top:1px solid var(--line);font-size:16px;overflow-wrap:anywhere}#talks .one b{display:block}
 #talks .ans{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-wrap;color:#cdd4ea;cursor:pointer}#talks .ans.open{display:block}#talks .ans i{font-style:normal;font-weight:700;margin-right:.6em;color:var(--violet)}#talks .ans.mine i{color:var(--amber)}
-#mic{margin:14px 0 6px}#rest{margin-top:20vh;text-align:center;color:var(--dim)}#rest img{width:96px;height:96px;border-radius:26px;box-shadow:0 14px 50px #ff8a3d55;animation:float 4s ease-in-out infinite}</style>
-<div id="top"><img src="/icon.png" alt=""><div id="say"></div><button id="break"></button></div><div id="limit" hidden><span id="count"></span><button id="free"></button></div><div id="bad"></div>
+#mic{margin:14px 0 6px}#rest{margin-top:8vh;text-align:center;color:var(--dim)}#rest img{width:96px;height:96px;border-radius:26px;box-shadow:0 14px 50px #ff8a3d55;animation:float 4s ease-in-out infinite}</style>
+<div id="top"><img src="/icon.png" alt=""><div id="say"></div><button id="break"></button></div><div id="panel"><div id="limit" hidden><span id="count"></span><button id="free"></button></div><div id="bad"></div>
 <div id="rest"><img src="/icon.png" alt=""><p id="calm"></p></div>
 <div id="card" hidden><div id="ask"></div><div id="sub" class="cap"></div>
 <div id="choose"><div id="found" hidden><div id="answer"></div><details id="from"><summary></summary><div id="quotes"></div></details><div id="note" class="cap"></div><p id="may">この答えを出してよいですか？</p></div><button id="yes" class="main"></button><button id="own"></button><button id="no"></button></div>
 <div id="write" hidden><div id="mic" class="cap"></div><textarea id="text" rows="5" placeholder="話すと、ここに文字が出ます。手でも書けます"></textarea><div id="half" class="half"></div><button id="talk" class="talk"></button><button id="send" class="main"></button><button id="sendg"></button><button id="back"></button></div></div>
 <div id="lesson" class="card" hidden><div class="cap">main ghost が、demo ghost の失敗に気づきました</div><div id="what"></div><div id="quote" class="cap"></div><div class="cap">教訓の案</div><div id="learn"></div><textarea id="reword" rows="5" hidden></textarea><p id="may2">demo ghost に覚えさせてよいですか？</p><button id="lyes" class="main"></button><button id="lfix"></button><button id="lno"></button></div>
-<div id="talks" hidden><div class="cap">記者とのやり取り（新しい順）</div><div id="list"></div></div>
+</div><div id="talks" hidden><div class="cap">記者とのやり取り（新しい順）</div><div id="list"></div></div>
 <script src="/shared.js"></script><script>
 const $=(i)=>document.getElementById(i);let now=null,s=null,mode="";const told=new Set(); // mode: "write" while he writes
 label($("yes"),"send","はい");label($("no"),"no","答えない");label($("send"),"send","答える");label($("sendg"),"teach","考え方を教える");label($("back"),"back","戻る");
