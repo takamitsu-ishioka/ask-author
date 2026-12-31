@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>作者の机（本番・待ち行列）</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+         margin: 0; background: #f6f3ec; color: #22201b; line-height: 1.7; }
+  @media (prefers-color-scheme: dark) { body { background: #1b1a17; color: #e8e5dd; } }
+  header { padding: 14px 20px; border-bottom: 1px solid #0002; display: flex; align-items: baseline; gap: 12px; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 700; }
+  #trouble { font-size: 13px; color: #9a5b1e; }
+  main { max-width: 680px; margin: 0 auto; padding: 20px; }
+  .card { background: #fff8; border: 1px solid #0002; border-radius: 12px; padding: 18px 20px; margin: 0 0 16px; }
+  @media (prefers-color-scheme: dark) { .card { background: #2622; } }
+  .who { font-size: 13px; color: #6b6558; margin-bottom: 4px; }
+  .q { font-size: 17px; font-weight: 600; margin: 0 0 14px; white-space: pre-wrap; }
+  .note { background: #f3e3c6; color: #6b4a16; border-radius: 8px; padding: 8px 12px; font-size: 14px; margin: 0 0 12px; }
+  @media (prefers-color-scheme: dark) { .note { background: #3a2f18; color: #e3c893; } }
+  .src { font-size: 13px; color: #6b6558; margin: 0 0 12px; }
+  .src b { color: inherit; font-weight: 600; }
+  .src div { margin: 2px 0; padding-left: 10px; border-left: 2px solid #0003; }
+  label { display: block; font-size: 13px; color: #6b6558; margin: 0 0 6px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 120px; font: inherit; line-height: 1.6;
+             padding: 10px 12px; border: 1px solid #0003; border-radius: 8px; background: #fff; color: inherit; resize: vertical; }
+  @media (prefers-color-scheme: dark) { textarea { background: #15140f; } }
+  .row { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+  button { font: inherit; font-weight: 600; padding: 9px 18px; border: 0; border-radius: 8px;
+           background: #2e6b4f; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .drafting { color: #6b6558; font-size: 14px; }
+  .more { text-align: center; color: #6b6558; font-size: 13px; }
+  .empty { text-align: center; color: #6b6558; padding: 48px 0; }
+  .err { color: #a3371f; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>作者の机 — 本番（待ち行列）</h1>
+  <span id="trouble"></span>
+</header>
+<main id="main"><div class="empty">読み込み中…</div></main>
+<script>
+"use strict";
+let sending = false, draftText = {}; // id -> 作者が編集中の本文（上書き防止）
+const esc = s => (s || "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+async function poll() {
+  let s;
+  try { s = await (await fetch("/state")).json(); }
+  catch (e) { document.getElementById("trouble").textContent = "机につながりません"; return; }
+  document.getElementById("trouble").textContent = s.trouble || "";
+  render(s.waiting || []);
+}
+
+function render(waiting) {
+  const main = document.getElementById("main");
+  if (sending) return;                       // 送信中は描き替えない
+  if (!waiting.length) { main.innerHTML = '<div class="empty">待っている質問はありません。</div>'; return; }
+  const w = waiting[0];                       // 一度に一つ（古い順）
+  const d = w.draft;
+  let body = "";
+  body += `<div class="who">${esc(w.name || "名無し")} さん${w.time ? "・" + esc(w.time) : ""}</div>`;
+  body += `<div class="q">${esc(w.question)}</div>`;
+  if (d === null || d === undefined) {
+    body += `<div class="drafting">main ghost が記録をのぞいて下書きしています…（見えるのはあなただけです）</div>`;
+    main.innerHTML = `<div class="card">${body}</div>`;
+    if (waiting.length > 1) main.innerHTML += `<div class="more">ほかに ${waiting.length - 1} 件、待っています。</div>`;
+    return;
+  }
+  if (d.note) body += `<div class="note">${esc(d.note)}</div>`;
+  if (d.sources && d.sources.length) {
+    body += `<div class="src"><b>main ghost が見た文</b>` +
+      d.sources.map(x => `<div>${esc(x.quote || "")}</div>`).join("") + `</div>`;
+  }
+  const cur = (w.id in draftText) ? draftText[w.id] : (d.answer || "");
+  body += `<label>あなたの答え（下書きを直して送ってください。訪問者に公開されます）</label>`;
+  body += `<textarea id="ans" oninput="draftText['${w.id}']=this.value">${esc(cur)}</textarea>`;
+  body += `<div class="row"><button id="send" onclick="send('${w.id}')">この答えを送る</button><span id="msg" class="err"></span></div>`;
+  main.innerHTML = `<div class="card">${body}</div>`;
+  if (waiting.length > 1) main.innerHTML += `<div class="more">ほかに ${waiting.length - 1} 件、待っています。</div>`;
+}
+
+async function send(id) {
+  const ta = document.getElementById("ans");
+  const text = (ta && ta.value || "").trim();
+  if (!text) { document.getElementById("msg").textContent = "答えが空です。"; return; }
+  sending = true;
+  document.getElementById("send").disabled = true;
+  document.getElementById("msg").textContent = "送っています…";
+  try {
+    const r = await fetch("/answer", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, text }) });
+    const a = await r.json();
+    if (!r.ok) { document.getElementById("msg").textContent = a.error || "送れませんでした"; }
+    else { delete draftText[id]; }
+  } catch (e) { document.getElementById("msg").textContent = "机につながりません"; }
+  sending = false;
+  await poll();
+}
+
+poll();
+setInterval(() => { if (!sending) poll(); }, 3000);
+</script>
+</body>
+</html>
