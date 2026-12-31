@@ -6,6 +6,7 @@ port, answer_cmd, token_file, record, page = int(sys.argv[1]), sys.argv[2], sys.
 EACH, ALL = int(sys.argv[6]), int(sys.argv[7])
 TAUGHT = sys.argv[8]
 QUEUE = (sys.argv[9].strip() if len(sys.argv) > 9 else "")  # production: a local queue dir (asked/ answered/); "" = local mode, the desk uses /home/*
+DELIVERED = os.path.join(QUEUE, "delivered") if QUEUE else ""  # production: a delivered answer is kept here, so a visitor who left can come back and still get it
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_visitor.png", "image/png"), "/icon_author.png": ("icon_author.png", "image/png")}
 MARK, KIND = re.compile(r"\s*\[\[ask_author\]\]\s*$"), re.compile(r"\s*\[\[audience:(\w+)\]\]\s*$")
@@ -43,10 +44,22 @@ def busy(i):
     i.update(state="busy", answer=BUSY); keep({"op": "busy", "question": i["question"]})
 
 
-def deliver(i, text, how):  # set an asking item's answer; used by /home/answer (local desk) and the queue drain (production)
+def deliver(k, i, text, how):  # set an asking item's answer; used by /home/answer (local desk) and the queue drain (production)
     t = text.strip()
     i.update(state="declined" if not t else "taught" if how == "taught" else "author", answer=t or "この質問には、作者は答えません。")
     keep({"op": i["state"], "question": i["question"], "answer": i["answer"], "how": str(how)[:20]})
+    if DELIVERED:  # production: keep it so a visitor who left can come back and still read it, even after a restart
+        try:
+            os.makedirs(DELIVERED, exist_ok=True)
+            p = os.path.join(DELIVERED, k + ".json"); old = os.umask(0o077)
+            try:
+                with open(p + ".new", "w", encoding="utf-8") as f:
+                    f.write(json.dumps({"state": i["state"], "answer": i["answer"], "kind": i["kind"]}, ensure_ascii=False))
+                os.replace(p + ".new", p)
+            finally:
+                os.umask(old)
+        except Exception:
+            pass
 
 
 def enqueue(k, i):  # production: an escalated question is also written to queue/asked/, so the remote desk can pull it over ssh
@@ -85,7 +98,7 @@ def drain():  # production: answers the remote desk pushed into queue/answered/ 
             with LOCK:
                 i = items.get(k)
                 if i and i["state"] == "asking" and isinstance(o, dict) and isinstance(o.get("answer"), str):
-                    deliver(i, o["answer"], "author")
+                    deliver(k, i, o["answer"], "author")
             for p in (os.path.join(QUEUE, "answered", name), os.path.join(QUEUE, "asked", name)):  # whether delivered or stale (front restarted), clear the queue
                 try:
                     os.remove(p)
@@ -124,11 +137,19 @@ class Front(BaseHTTPRequestHandler):
         if m:  # only the browser that asked knows this number
             with LOCK:
                 here(); i = items.get(m[1])
-                return self.give(200, {"state": i["state"], "answer": i["answer"], "kind": i["kind"], "notice": TEACHING if i.get("notice") else THINKING if i.get("seen") else LOOKING if i["state"] == "asking" else "", "seconds": int(time.monotonic() - i["at"])}) if i else self.give(404, {})
+                if i:
+                    return self.give(200, {"state": i["state"], "answer": i["answer"], "kind": i["kind"], "notice": TEACHING if i.get("notice") else THINKING if i.get("seen") else LOOKING if i["state"] == "asking" else "", "seconds": int(time.monotonic() - i["at"])})
+            if DELIVERED:  # production: the item is gone from memory (pruned or the front restarted), but the delivered answer was kept
+                try:
+                    d = json.load(open(os.path.join(DELIVERED, m[1] + ".json"), encoding="utf-8"))
+                    return self.give(200, {"state": d["state"], "answer": d["answer"], "kind": d.get("kind", "unknown"), "notice": "", "seconds": 0})
+                except Exception:
+                    pass
+            return self.give(404, {})
         if self.path == "/quota":  # for the meter: how many this visitor can still ask today
             with LOCK:
                 today(); here()
-                return self.give(200, {"free": count["free"], "limit": EACH, "remaining": max(0, min(EACH - count["by"].get(self.client_address[0], 0), ALL - count["all"]))})
+                return self.give(200, {"free": count["free"], "limit": EACH, "remaining": max(0, min(EACH - count["by"].get(self.client_address[0], 0), ALL - count["all"])), "later": bool(QUEUE)})
         if self.path == "/home/waiting":
             if not self.home():
                 return self.give(403, {})
@@ -163,7 +184,7 @@ class Front(BaseHTTPRequestHandler):
                     i = items.get(str(o.get("id")))
                     if not i or i["state"] != "asking":
                         return self.give(409, {})
-                    deliver(i, o["text"], o.get("how"))
+                    deliver(str(o.get("id")), i, o["text"], o.get("how"))
                 return self.give(200, {})
             return self.give(400, {})
         q = o.get("question") if o and self.path == "/ask" else None

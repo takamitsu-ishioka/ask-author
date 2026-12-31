@@ -27,13 +27,15 @@ desk() { curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d "$2" "http://127.0.
 case "$1" in
 queue)  # production: the front mirrors an escalated question to a local queue; the remote desk pulls it over ssh and pushes the answer back. Here the queue is a local dir.
   mkdir -p "$T/q/asked" "$T/q/answered"; Fq=$(port queue); while [ "$Fq" = "$F" ] || [ "$Fq" = "$D" ]; do Fq=$(port queue); done
-  bin/ask_author_front.sh "$Fq" tests/stub_answer.sh "$T/token" "$T/rec2" 10 30 "$T/taught" "$T/q" 2>/dev/null & P+=($!); up "$Fq"
+  bin/ask_author_front.sh "$Fq" tests/stub_answer.sh "$T/token" "$T/rec2" 10 30 "$T/taught" "$T/q" 2>/dev/null & FQ=$!; P+=($FQ); up "$Fq"
   K=$(curl -s "${J[@]}" -d '{"question":"好きな色は","name":"花子"}' "http://127.0.0.1:$Fq/ask" | get 'o["id"]')
   is "an escalated question is put in the queue for the remote desk" "$([ -f "$T/q/asked/$K.json" ] && python3 -c 'import json,sys; o=json.load(open(sys.argv[1])); print(o["name"], o["question"])' "$T/q/asked/$K.json")" "花子 好きな色は"
   is "the visitor waits while the author is pulled" "$(curl -s "http://127.0.0.1:$Fq/wait/$K" | get 'o["state"]')" "asking"
   printf '{"id":"%s","answer":"青です。","time":"t"}' "$K" > "$T/q/answered/$K.json"; sleep 6
   is "an answer left in the queue reaches the waiting visitor" "$(curl -s "http://127.0.0.1:$Fq/wait/$K" | get 'o["state"]+" "+o["answer"]')" "author 青です。"
   is "the queue is swept after the answer is delivered" "$(ls "$T/q/asked" | wc -l) $(ls "$T/q/answered" | wc -l)" "0 0"
+  kill "$FQ"; sleep 2; bin/ask_author_front.sh "$Fq" tests/stub_answer.sh "$T/token" "$T/rec2" 10 30 "$T/taught" "$T/q" 2>/dev/null & P+=($!); up "$Fq"  # the front restarts: memory is empty
+  is "a visitor who left finds the answer after a restart (kept durably)" "$(curl -s "http://127.0.0.1:$Fq/wait/$K" | get 'o["state"]+" "+o["answer"]')" "author 青です。"
   ;;
 talk)
 is "known: the Ghost answers" "$(see "$(ask 料金は)")" "ghost 無料です。気が向いたら、ご寄付をお願いします。"
