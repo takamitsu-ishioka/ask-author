@@ -2,28 +2,64 @@
 # 本番用の作者側 web desk（待ち行列 queue 専用）。ask_author_queue_desk.sh から呼ぶ。実行許可は付けない。
 # やること: サーバーの待ち行列から質問を pull → main ghost が作者だけに下書き → 作者が答えると push。
 # front とは話さない（teaching/review/quota は無い）。エスカレーションの Q&A に絞る。127.0.0.1 だけで待つ。
-import sys, os, re, json, time, threading, subprocess
+import sys, os, re, json, time, threading, subprocess, tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-port, queue, draft_cmd, taught_file, poll = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
+port, queue, conv_dir, draft_cmd, taught_file, poll = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], int(sys.argv[6])
 HERE = os.path.dirname(os.path.abspath(__file__))
 PULL = os.path.join(HERE, "ask_author_queue_pull.sh")
 PUSH = os.path.join(HERE, "ask_author_queue_push.sh")
+CONV = os.path.join(HERE, "ask_author_conversation_pull.sh")
 PAGE = os.path.join(HERE, "queue_desk.html")
+MARK = re.compile(r"\s*\[\[(?:ask_author|audience:\w+)\]\]\s*")  # ghost の内部マーカーは履歴から除く
 
 waiting, drafts, lock, mainghost = {}, {}, threading.Lock(), threading.Lock()
 state = {"trouble": "まだ取りに行っていません"}
 
-def draft(k, question):  # main ghost は作者の記録をのぞく。見えるのは作者だけ。一度に一つ（mainghost ロック）
+def history(conv_id):  # サーバーからこの会話のこれまでのやり取りを取り、前のやり取りを transcript にする（「これ」などが前の答えを指すとき用）。失敗しても空を返すだけ
+    try:
+        r = subprocess.run([CONV, conv_dir, conv_id], capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            return ""
+        turns = []
+        for line in r.stdout.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                d = json.loads(line)
+            except Exception:
+                continue
+            q = (d.get("question") or "").strip()
+            a = MARK.sub("", d.get("answer") or "").strip()
+            if q:
+                turns.append((q, a))
+        turns = turns[:-1]  # 末尾は今まさにエスカレーションされた質問。別に渡すので落とす
+        return "\n\n".join(f"訪問者: {q}" + (f"\nGhost: {a}" if a else "") for q, a in turns)
+    except Exception:
+        return ""
+
+def draft(k, question, conv_id=""):  # main ghost は作者の記録をのぞく。見えるのは作者だけ。一度に一つ（mainghost ロック）
     with mainghost:
         with lock:
             if k not in waiting:  # 作者の番が来る前に消えた
                 drafts.pop(k, None); return
+        hist = history(conv_id) if conv_id else ""  # 前のやり取り。main ghost は訪問者の画面も会話の記録も持たないので、ここで渡す
+        hf = None
         try:
-            r = subprocess.run([draft_cmd, taught_file], input=question, capture_output=True, text=True, timeout=180)
+            args = [draft_cmd, taught_file]
+            if hist:
+                hfd, hf = tempfile.mkstemp(prefix="askauthor_hist_")
+                os.write(hfd, hist.encode()); os.close(hfd)
+                args.append(hf)
+            r = subprocess.run(args, input=question, capture_output=True, text=True, timeout=180)
             d = json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else {"answer": "", "sources": [], "note": "main ghost が動きませんでした"}
         except Exception as e:
             d = {"answer": "", "sources": [], "note": f"main ghost が動きませんでした（{type(e).__name__}）"}
+        finally:
+            if hf:
+                try: os.unlink(hf)
+                except Exception: pass
         with lock:
             if k in waiting:
                 drafts[k] = d
@@ -52,9 +88,9 @@ def fetch():  # 作者 PC が取りに行く（pull）。外からは誰も呼�
                     waiting.pop(k, None); drafts.pop(k, None)
             for k, o in got.items():
                 if k not in waiting:
-                    waiting[k] = o; drafts[k] = None; new.append((k, o.get("question", "")))
-        for k, q in new:
-            threading.Thread(target=draft, args=(k, q), daemon=True).start()
+                    waiting[k] = o; drafts[k] = None; new.append((k, o.get("question", ""), o.get("conversation_id", "")))
+        for k, q, cid in new:
+            threading.Thread(target=draft, args=(k, q, cid), daemon=True).start()
     except Exception:
         with lock: state["trouble"] = "サーバーにつながりません"
 
