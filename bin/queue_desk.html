@@ -55,11 +55,17 @@ async function poll() {
   render(s.waiting || []);
 }
 
+let shown = null;                            // いま描いてある内容の署名。同じなら描き替えない
 function render(waiting) {
   const main = document.getElementById("main");
   if (sending) return;                       // 送信中は描き替えない
-  if (!waiting.length) { main.innerHTML = '<div class="empty">待っている質問はありません。</div>'; return; }
   const w = waiting[0];                       // 一度に一つ（古い順）
+  const state = !waiting.length ? "empty"
+              : (w.draft === null || w.draft === undefined) ? "drafting" : "ready";
+  const sig = JSON.stringify([state, w ? w.id : "", waiting.length]);
+  if (sig === shown) return;                 // 同じ内容なら描き替えない（入力域の高さ・カーソル・入力途中を保つ）
+  shown = sig;
+  if (!waiting.length) { main.innerHTML = '<div class="empty">待っている質問はありません。</div>'; return; }
   const d = w.draft;
   let body = "";
   body += `<div class="who">${esc(w.name || "名無し")} さん${w.time ? "・" + esc(w.time) : ""}</div>`;
