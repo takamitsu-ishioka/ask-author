@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 if [ "${1:-}" = "" ]; then # start the parts, then show what each said
   O="$(mktemp -d)"; trap 'rm -rf "$O"' EXIT; Q=(); bad=0
-  for n in talk break limit cut teach lesson ghost shelf; do "tests/$(basename "$0")" "$n" >"$O/$n" 2>&1 & Q+=($!); done
+  for n in talk break limit cut teach lesson ghost queue shelf; do "tests/$(basename "$0")" "$n" >"$O/$n" 2>&1 & Q+=($!); done
   for q in "${Q[@]}"; do wait "$q" || bad=1; done; cat "$O"/*; [ "$bad" = 0 ] && echo "all ok"; exit "$bad"
 fi
 if [ "$1" = shelf ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; python3 tests/shelf_try.py "$T"; exit; fi
@@ -12,7 +12,7 @@ T="$(mktemp -d)"; P=(); trap 'kill "${P[@]}" 2>/dev/null || true; rm -rf "$T"' E
 # each part takes its ports from a range of its own: parts that start together must not get the same one
 port() { python3 -c '
 import random, socket, sys
-low = 21000 + 100 * "talk break limit cut teach lesson ghost".split().index(sys.argv[1])
+low = 21000 + 100 * "talk break limit cut teach lesson ghost queue".split().index(sys.argv[1])
 for p in random.sample(range(low, low + 100), 100):
     with socket.socket() as s:
         try: s.bind(("127.0.0.1", p))
@@ -25,6 +25,16 @@ J=(-H 'Content-Type: application/json'); get() { python3 -c 'import json,sys; o=
 ask() { curl -s "${J[@]}" -d "{\"question\":\"$1\"}" "http://127.0.0.1:$F/ask" | get 'o["id"]'; }; see() { curl -s "http://127.0.0.1:$F/wait/$1" | get 'o["state"]+" "+o["answer"]'; }
 desk() { curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -d "$2" "http://127.0.0.1:$D/$1"; }; state() { curl -s "http://127.0.0.1:$D/state?tab=0123abcd" | get "$1"; }
 case "$1" in
+queue)  # production: the front mirrors an escalated question to a local queue; the remote desk pulls it over ssh and pushes the answer back. Here the queue is a local dir.
+  mkdir -p "$T/q/asked" "$T/q/answered"; Fq=$(port queue); while [ "$Fq" = "$F" ] || [ "$Fq" = "$D" ]; do Fq=$(port queue); done
+  bin/ask_author_front.sh "$Fq" tests/stub_answer.sh "$T/token" "$T/rec2" 10 30 "$T/taught" "$T/q" 2>/dev/null & P+=($!); up "$Fq"
+  K=$(curl -s "${J[@]}" -d '{"question":"好きな色は","name":"花子"}' "http://127.0.0.1:$Fq/ask" | get 'o["id"]')
+  is "an escalated question is put in the queue for the remote desk" "$([ -f "$T/q/asked/$K.json" ] && python3 -c 'import json,sys; o=json.load(open(sys.argv[1])); print(o["name"], o["question"])' "$T/q/asked/$K.json")" "花子 好きな色は"
+  is "the visitor waits while the author is pulled" "$(curl -s "http://127.0.0.1:$Fq/wait/$K" | get 'o["state"]')" "asking"
+  printf '{"id":"%s","answer":"青です。","time":"t"}' "$K" > "$T/q/answered/$K.json"; sleep 6
+  is "an answer left in the queue reaches the waiting visitor" "$(curl -s "http://127.0.0.1:$Fq/wait/$K" | get 'o["state"]+" "+o["answer"]')" "author 青です。"
+  is "the queue is swept after the answer is delivered" "$(ls "$T/q/asked" | wc -l) $(ls "$T/q/answered" | wc -l)" "0 0"
+  ;;
 talk)
 is "known: the Ghost answers" "$(see "$(ask 料金は)")" "ghost 無料です。気が向いたら、ご寄付をお願いします。"
 is "his page is not open: he is busy" "$(see "$(ask 好きな酒は)")" "busy いま山田は手が離せません"

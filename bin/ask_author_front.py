@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 port, answer_cmd, token_file, record, page = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 EACH, ALL = int(sys.argv[6]), int(sys.argv[7])
 TAUGHT = sys.argv[8]
+QUEUE = (sys.argv[9].strip() if len(sys.argv) > 9 else "")  # production: a local queue dir (asked/ answered/); "" = local mode, the desk uses /home/*
 TOKEN = open(token_file).read().strip()
 BESIDE = {"/shared.js": ("shared.js", "text/javascript"), "/shared.css": ("shared.css", "text/css"), "/icon.png": ("icon_visitor.png", "image/png"), "/icon_author.png": ("icon_author.png", "image/png")}
 MARK, KIND = re.compile(r"\s*\[\[ask_author\]\]\s*$"), re.compile(r"\s*\[\[audience:(\w+)\]\]\s*$")
@@ -31,14 +32,65 @@ def here():
     if time.monotonic() < author["until"]:
         return True
     count["free"] = False  # the limit is off only while he looks
-    for i in items.values():
-        if i["state"] == "asking":
-            busy(i)
+    if not QUEUE:  # queue mode: the author answers asynchronously via the queue; a waiting question is not downgraded to busy
+        for i in items.values():
+            if i["state"] == "asking":
+                busy(i)
     return False
 
 
 def busy(i):
     i.update(state="busy", answer=BUSY); keep({"op": "busy", "question": i["question"]})
+
+
+def deliver(i, text, how):  # set an asking item's answer; used by /home/answer (local desk) and the queue drain (production)
+    t = text.strip()
+    i.update(state="declined" if not t else "taught" if how == "taught" else "author", answer=t or "この質問には、作者は答えません。")
+    keep({"op": i["state"], "question": i["question"], "answer": i["answer"], "how": str(how)[:20]})
+
+
+def enqueue(k, i):  # production: an escalated question is also written to queue/asked/, so the remote desk can pull it over ssh
+    if not QUEUE:
+        return
+    try:
+        d = json.dumps({"id": k, "name": i["name"], "question": i["question"], "conversation_id": "ext-" + i["talk"], "time": i["time"]}, ensure_ascii=False)
+        os.makedirs(os.path.join(QUEUE, "asked"), exist_ok=True)
+        p = os.path.join(QUEUE, "asked", k + ".json"); old = os.umask(0o077)
+        try:
+            with open(p + ".new", "w", encoding="utf-8") as f:
+                f.write(d)
+            os.replace(p + ".new", p)
+        finally:
+            os.umask(old)
+    except Exception as e:
+        keep({"op": "enqueue_failed", "error": type(e).__name__})
+
+
+def drain():  # production: answers the remote desk pushed into queue/answered/ are delivered to the waiting visitor
+    while True:
+        time.sleep(5)
+        if not QUEUE:
+            continue
+        ans = os.path.join(QUEUE, "answered")
+        try:
+            names = [n for n in os.listdir(ans) if n.endswith(".json")]
+        except OSError:
+            continue
+        for name in names:
+            k = name[:-5]
+            try:
+                o = json.load(open(os.path.join(ans, name), encoding="utf-8"))
+            except Exception:
+                o = None
+            with LOCK:
+                i = items.get(k)
+                if i and i["state"] == "asking" and isinstance(o, dict) and isinstance(o.get("answer"), str):
+                    deliver(i, o["answer"], "author")
+            for p in (os.path.join(QUEUE, "answered", name), os.path.join(QUEUE, "asked", name)):  # whether delivered or stale (front restarted), clear the queue
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
 
 
 class Front(BaseHTTPRequestHandler):
@@ -111,9 +163,7 @@ class Front(BaseHTTPRequestHandler):
                     i = items.get(str(o.get("id")))
                     if not i or i["state"] != "asking":
                         return self.give(409, {})
-                    t = o["text"].strip()
-                    i.update(state="declined" if not t else "taught" if o.get("how") == "taught" else "author", answer=t or "この質問には、作者は答えません。")
-                keep({"op": i["state"], "question": i["question"], "answer": i["answer"], "how": str(o.get("how"))[:20]})
+                    deliver(i, o["text"], o.get("how"))
                 return self.give(200, {})
             return self.give(400, {})
         q = o.get("question") if o and self.path == "/ask" else None
@@ -149,9 +199,12 @@ class Front(BaseHTTPRequestHandler):
             kind = KIND.search(text); text = KIND.sub("", text).strip()
             k = secrets.token_hex(16); items[k] = {"question": q.strip(), "name": name, "talk": talk, "time": time.strftime("%Y-%m-%d %H:%M"), "kind": kind[1] if kind else "unknown", "at": time.monotonic(), "state": "asking" if unknown else "ghost", "answer": "" if unknown else text}
             here()
+            if items[k]["state"] == "asking":
+                enqueue(k, items[k])  # production: also put it in the queue for the remote desk
             for old in list(items)[:-500]:
                 del items[old]
         self.give(200, {"id": k})
 
 
+threading.Thread(target=drain, daemon=True).start()  # production: deliver answers the remote desk pushed into the queue
 ThreadingHTTPServer(("127.0.0.1", port), Front).serve_forever()
