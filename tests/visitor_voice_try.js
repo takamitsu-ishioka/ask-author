@@ -11,4 +11,9 @@ addEventListener("load", async () => { const out = [], is = (n, a, b) => out.pus
     g("talk").onclick(); voiced.onerror({ error: "aborted" }); await nap(1300); is("another window took the voice: no fight", starts + g("talk").textContent, "2声で書く"); g("f").requestSubmit(); await nap(50); is("an empty question is not sent", sent.length, 1);
     state = { state: "ghost", answer: "はい", seconds: 1 }; askStatus = 429; g("text").value = "あと一問"; g("f").requestSubmit(); await nap(120); is("the day's limit: told so", all().includes("今日の質問は、ここまでです"), true);
     is("everyone's is used up, his own is not: two meters say so", document.getElementById("meter").textContent.replace(/\s+/g, "") === "あなた0/10全体30/30", true); quota = { free: true, limit: 10, mine: 0, limit_all: 30, everyone: 0, remaining: 0 }; await meter(); is("the author takes the limit off: the screen resumes at once", !!document.querySelector(".sys") && document.querySelector(".sys").textContent.includes("続けて聞けます"), true);
+    is("stopped by the limit: what he wrote is not lost", g("text").value, "あと一問");
+    const told = async (mine, everyone) => { quota = { free: false, limit: 10, mine, limit_all: 30, everyone, remaining: Math.min(mine, everyone) }; await meter(); return (g("full").hidden ? "" : g("full").textContent.slice(0, 16)) + "|" + g("ask").disabled; };
+    is("one is left: nothing is said", await told(1, 9), "|false");
+    is("his are used up: told before he writes, and the button rests", await told(0, 9), "あなたの今日の質問は、ここまでで|true"); is("everyone's are used up: told so", await told(3, 0), "みんなの今日の質問が、いっぱいに|true");
+    is("the next day: it goes on, and the author is not named", (await told(10, 30)) + [...document.querySelectorAll(".sys")].at(-1).textContent, "|falseまた聞けます。");
   } catch (e) { out.push("NG   " + e.stack); } const p = document.createElement("pre"); p.id = "result"; p.textContent = out.join("\n"); document.body.append(p); });
