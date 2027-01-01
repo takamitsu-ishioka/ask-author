@@ -33,6 +33,7 @@
   button.way { background: #6a4fb3; }
   .row button { flex: none; width: 10em; }
   .row .src { margin: 0; }
+  button.clear { width: auto; background: none; color: inherit; border: 1px solid #8886; font-size: 14px; font-weight: 400; padding: 5px 14px; margin: 6px 0 0; }
   .taught { background: #dcebdf; color: #22382b; border-radius: 12px; padding: 14px 20px; margin: 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .note { white-space: pre-wrap; }
   .drafting { color: #6b6558; font-size: 14px; }
@@ -93,11 +94,19 @@ function render(waiting, taught) {
   }
   const cur = (w.id in draftText) ? draftText[w.id] : (d.answer || "");
   body += `<label>答えか、答え方の考え方を書いて、どちらかのボタンを押してください</label>`;
-  body += `<textarea id="ans" oninput="draftText['${w.id}']=this.value">${esc(cur)}</textarea>`;
+  body += `<textarea id="ans" oninput="draftText['${w.id}']=this.value;wiped='';label()">${esc(cur)}</textarea><button id="clear" class="clear" onclick="wipe('${w.id}')">全部消す</button>`;
   body += `<div class="row"><button id="send" onclick="send('${w.id}','answer')">答えを教える</button><div class="src">この文が、そのまま訪問者に届きます。</div></div>`;
   body += `<div class="row"><button id="way" class="way" onclick="send('${w.id}','approach')">考え方を教える</button><div class="src">この文は見せません。Ghost がこの考え方で答え直し、次からも使います。秘密は書かないでください。</div></div><div id="msg" class="err"></div>`;
+  wiped = "";
   main.innerHTML = told(taught) + `<div class="card">${body}</div>`;
   if (waiting.length > 1) main.innerHTML += `<div class="more">ほかに ${waiting.length - 1} 件、待っています。</div>`;
+}
+
+let wiped = "";                              // 消した文。書き始めるまでは、同じボタンで戻せる
+const label = () => { document.getElementById("clear").textContent = wiped ? "元に戻す" : "全部消す"; };
+function wipe(id) {
+  const ta = document.getElementById("ans"), was = ta.value;
+  ta.value = draftText[id] = wiped; wiped = wiped ? "" : was; label(); ta.focus();
 }
 
 async function send(id, kind) {

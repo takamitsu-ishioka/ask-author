@@ -56,12 +56,14 @@ function draw() {
   if (home.trouble) main.append(el("div", "note", "PC の机: " + home.trouble));
   if (!w) { if (!mine.length) { card.append(el("p", "big", "待っている質問はありません。"), el("p", "small", "今、することはありません。")); main.append(card); } return; }
   card.append(el("div", "small", (w.name || "名無し") + " さん" + (w.time ? "・" + w.time.slice(0, 16).replace("T", " ") : "")), el("p", "q", w.question));
-  const d = w.draft, area = el("textarea"), go = el("button", "", "答えを教える"), way = el("button", "way", "考え方を教える"), say = el("div", "err");
+  const d = w.draft, area = el("textarea"), go = el("button", "", "答えを教える"), way = el("button", "way", "考え方を教える"), clear = el("button", "clear", "全部消す"), say = el("div", "err"); let wiped = "";
   if (w.note) card.append(el("div", "note", w.note));
   if (!d) card.append(el("div", "small", "PC が下書きを作っています。待たずに、自分で書いて送ってもかまいません。"));
   else { if (d.note) card.append(el("div", "note", d.note)); if (d.sources && d.sources.length) { const s = el("details"); s.append(el("summary", "", "下書きの元になった文（あなただけに見えます）")); d.sources.forEach((x) => s.append(el("div", "src", x.quote || ""))); card.append(s); } }
   area.id = "answer"; area.dataset.id = w.id; area.value = read("draft " + w.id, null) ?? ((d && d.answer) || ""); area.setAttribute("aria-label", "答え、または考え方");
-  area.oninput = () => keep("draft " + w.id, area.value);
+  const label = () => { clear.textContent = wiped ? "元に戻す" : "全部消す"; };
+  area.oninput = () => { keep("draft " + w.id, area.value); wiped = ""; label(); };
+  clear.onclick = () => { const was = area.value; area.value = wiped; wiped = wiped ? "" : was; keep("draft " + w.id, area.value); label(); area.focus(); }; // until he writes, the same button brings it back
   go.id = "send"; const leave = (kind, b) => async () => {
     const text = area.value.trim(); if (!text) { say.textContent = "まだ何も書いてありません。書いてから押してください。"; return; }
     if (new TextEncoder().encode(text).length > 15000) { say.textContent = "長すぎます。5,000 字までにしてください。"; return; }
@@ -71,7 +73,7 @@ function draw() {
     busy = false; draw(); scrollTo(0, 0);
   };
   go.onclick = leave("answer", go); way.onclick = leave("approach", way);
-  card.append(el("div", "small", "答えか、答え方の考え方を書いて、どちらかを押してください。"), area, go, el("div", "small", "この文が、そのまま訪問者に届きます。"), way, el("div", "small", "この文は見せません。Ghost がこの考え方で答え直し、次からも使います。秘密は書かないでください。"), say); main.append(card);
+  card.append(el("div", "small", "答えか、答え方の考え方を書いて、どちらかを押してください。"), area, clear, go, el("div", "small", "この文が、そのまま訪問者に届きます。"), way, el("div", "small", "この文は見せません。Ghost がこの考え方で答え直し、次からも使います。秘密は書かないでください。"), say); main.append(card);
   if (list.length > 1) main.append(el("div", "small", "このあと、ほかに " + (list.length - 1) + " 件あります。"));
 }
 start();
