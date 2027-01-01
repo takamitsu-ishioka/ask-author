@@ -54,9 +54,9 @@ sudo -u ghost bash -c "umask 077; [ -s $A/_token ] || openssl rand -hex 16 > $A/
 sudo -u ghost bash -c "umask 077; mkdir -p $G/ask_author_try/queue/asked $G/ask_author_try/queue/answered $G/ask_author_try/queue/delivered"
 
 # Caddy: 自分の site ファイルを置く。本体は conf.d（ghost 側と同じ内容。どちらが後に流れても同じ）。ghost.caddy は触らない
-sudo mkdir -p /etc/caddy/sites
+sudo mkdir -p /etc/caddy/sites /etc/caddy/ask.d  # ask.d: 作者のスマホの画面（ask_author_phone_setup.sh が置く。無くてもよい）
 printf '{\n\tlog default {\n\t\texclude http.log.error http.log.access\n\t}\n\tservers {\n\t\ttimeouts {\n\t\t\tread_header 10s\n\t\t\tread_body 10s\n\t\t}\n\t}\n}\n\nimport /etc/caddy/sites/*.caddy\n' | sudo tee /etc/caddy/Caddyfile >/dev/null
-printf '%s {\n\trequest_body {\n\t\tmax_size 16KB\n\t}\n\treverse_proxy 127.0.0.1:%s\n}\n' "$DOMAIN" "$PORT" | sudo tee /etc/caddy/sites/ask.caddy >/dev/null
+printf '%s {\n\t@front not path /box/* /desk /desk/*\n\trequest_body @front {\n\t\tmax_size 16KB\n\t}\n\timport /etc/caddy/ask.d/*.caddy\n\treverse_proxy @front 127.0.0.1:%s\n}\n' "$DOMAIN" "$PORT" | sudo tee /etc/caddy/sites/ask.caddy >/dev/null
 sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1 | tail -1 >&2
 sudo systemctl reload-or-restart caddy
 

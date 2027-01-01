@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Try both sides together on this PC, without AI and without the internet. Takes no arguments. Its eight parts have their own servers and run at the same time.
+# Try both sides together on this PC, without AI and without the internet. Takes no arguments. Its parts have their own servers and run at the same time.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 if [ "${1:-}" = "" ]; then # start the parts, then show what each said
   O="$(mktemp -d)"; trap 'rm -rf "$O"' EXIT; Q=(); bad=0
-  for n in talk break limit cut teach lesson ghost queue shelf; do "tests/$(basename "$0")" "$n" >"$O/$n" 2>&1 & Q+=($!); done
+  for n in talk break limit cut teach lesson ghost queue shelf phone; do "tests/$(basename "$0")" "$n" >"$O/$n" 2>&1 & Q+=($!); done
   for q in "${Q[@]}"; do wait "$q" || bad=1; done; cat "$O"/*; [ "$bad" = 0 ] && echo "all ok"; exit "$bad"
 fi
+if [ "$1" = phone ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; python3 tests/phone_try.py "$T" ../vital/server/vital_box.py; exit; fi
 if [ "$1" = shelf ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; python3 tests/shelf_try.py "$T"; exit; fi
 T="$(mktemp -d)"; P=(); trap 'kill "${P[@]}" 2>/dev/null || true; rm -rf "$T"' EXIT
 # each part takes its ports from a range of its own: parts that start together must not get the same one

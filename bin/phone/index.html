@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>作者の机（スマホ）</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f3ec; --ink: #22201b; --soft: #6b6558; --card: #fffdf8; --line: #0002; --note: #f3e3c6; --noteink: #6b4a16; --ok: #dcebdf; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1b1a17; --ink: #e8e5dd; --soft: #a8a294; --card: #262420; --line: #fff2; --note: #3a2f18; --noteink: #e3c893; --ok: #22382b; } }
+  body { font-family: system-ui, "Noto Sans JP", sans-serif; margin: 0; background: var(--bg); color: var(--ink); line-height: 1.7; }
+  header { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 16px; margin: 0; }
+  main { max-width: 680px; margin: 0 auto; padding: 16px; }
+  .card, .said, .note { border-radius: 12px; padding: 14px 16px; margin: 0 0 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); }
+  .said { background: var(--ok); }
+  .note { background: var(--note); color: var(--noteink); font-size: 14px; }
+  .small { font-size: 13px; color: var(--soft); }
+  .big { font-size: 17px; margin: 4px 0; }
+  .q { font-size: 18px; font-weight: 600; margin: 4px 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .src { font-size: 13px; border-left: 2px solid var(--line); padding-left: 10px; margin: 6px 0; overflow-wrap: anywhere; }
+  details { font-size: 13px; color: var(--soft); margin: 0 0 12px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 200px; margin: 6px 0 12px; padding: 10px 12px; font: inherit; font-size: 16px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  button { width: 100%; font: inherit; font-size: 17px; font-weight: 600; padding: 13px; border: 0; border-radius: 10px; background: #2e6b4f; color: #fff; }
+  button:disabled { opacity: .6; }
+  .err { color: #c0492c; font-size: 14px; }
+</style>
+</head>
+<body>
+<header><h1>作者の机</h1><div id="pc" class="small"></div><div id="trouble" class="err"></div></header>
+<main id="main"></main>
+<script src="phone.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
