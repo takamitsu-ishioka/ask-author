@@ -30,6 +30,11 @@
   button { font: inherit; font-weight: 600; padding: 9px 18px; border: 0; border-radius: 8px;
            background: #2e6b4f; color: #fff; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
+  button.way { background: #6a4fb3; }
+  .row button { flex: none; width: 10em; }
+  .row .src { margin: 0; }
+  .taught { background: #dcebdf; color: #22382b; border-radius: 12px; padding: 14px 20px; margin: 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note { white-space: pre-wrap; }
   .drafting { color: #6b6558; font-size: 14px; }
   .more { text-align: center; color: #6b6558; font-size: 13px; }
   .empty { text-align: center; color: #6b6558; padding: 48px 0; }
@@ -52,57 +57,63 @@ async function poll() {
   try { s = await (await fetch("/state")).json(); }
   catch (e) { document.getElementById("trouble").textContent = "机につながりません"; return; }
   document.getElementById("trouble").textContent = s.trouble || "";
-  render(s.waiting || []);
+  render(s.waiting || [], s.taught);
 }
 
 let shown = null;                            // いま描いてある内容の署名。同じなら描き替えない
-function render(waiting) {
+// 考え方を教えた後: Ghost が何と答えたか
+const told = t => !t ? "" : `<div class="taught">` + (t.answer ? `<b>✓ Ghost が、あなたの考え方で答え直しました。訪問者に届いた答え:</b>\n${esc(t.answer)}`
+  : t.late ? `Ghost が答え直したかを、まだ確かめられません。答えられなかったときは、質問がここに戻ります。` : `Ghost が、あなたの考え方で答え直しています。あなたがすることはありません。`) + `</div>`;
+function render(waiting, taught) {
   const main = document.getElementById("main");
   if (sending) return;                       // 送信中は描き替えない
   const w = waiting[0];                       // 一度に一つ（古い順）
   const state = !waiting.length ? "empty"
               : (w.draft === null || w.draft === undefined) ? "drafting" : "ready";
-  const sig = JSON.stringify([state, w ? w.id : "", waiting.length]);
+  const sig = JSON.stringify([state, w ? w.id : "", waiting.length, taught]);
   if (sig === shown) return;                 // 同じ内容なら描き替えない（入力域の高さ・カーソル・入力途中を保つ）
   shown = sig;
-  if (!waiting.length) { main.innerHTML = '<div class="empty">待っている質問はありません。</div>'; return; }
+  if (!waiting.length) { main.innerHTML = told(taught) + '<div class="empty">待っている質問はありません。</div>'; return; }
   const d = w.draft;
   let body = "";
   body += `<div class="who">${esc(w.name || "名無し")} さん${w.time ? "・" + esc(w.time) : ""}</div>`;
   body += `<div class="q">${esc(w.question)}</div>`;
   if (d === null || d === undefined) {
     body += `<div class="drafting">main ghost が記録をのぞいて下書きしています…（見えるのはあなただけです）</div>`;
-    main.innerHTML = `<div class="card">${body}</div>`;
+    if (w.note) body += `<div class="note">${esc(w.note)}</div>`;
+    main.innerHTML = told(taught) + `<div class="card">${body}</div>`;
     if (waiting.length > 1) main.innerHTML += `<div class="more">ほかに ${waiting.length - 1} 件、待っています。</div>`;
     return;
   }
+  if (w.note) body += `<div class="note">${esc(w.note)}</div>`;
   if (d.note) body += `<div class="note">${esc(d.note)}</div>`;
   if (d.sources && d.sources.length) {
     body += `<div class="src"><b>main ghost が見た文</b>` +
       d.sources.map(x => `<div>${esc(x.quote || "")}</div>`).join("") + `</div>`;
   }
   const cur = (w.id in draftText) ? draftText[w.id] : (d.answer || "");
-  body += `<label>あなたの答え（下書きを直して送ってください。訪問者に公開されます）</label>`;
+  body += `<label>答えか、答え方の考え方を書いて、どちらかのボタンを押してください</label>`;
   body += `<textarea id="ans" oninput="draftText['${w.id}']=this.value">${esc(cur)}</textarea>`;
-  body += `<div class="row"><button id="send" onclick="send('${w.id}')">この答えを送る</button><span id="msg" class="err"></span></div>`;
-  main.innerHTML = `<div class="card">${body}</div>`;
+  body += `<div class="row"><button id="send" onclick="send('${w.id}','answer')">答えを教える</button><div class="src">この文が、そのまま訪問者に届きます。</div></div>`;
+  body += `<div class="row"><button id="way" class="way" onclick="send('${w.id}','approach')">考え方を教える</button><div class="src">この文は見せません。Ghost がこの考え方で答え直し、次からも使います。秘密は書かないでください。</div></div><div id="msg" class="err"></div>`;
+  main.innerHTML = told(taught) + `<div class="card">${body}</div>`;
   if (waiting.length > 1) main.innerHTML += `<div class="more">ほかに ${waiting.length - 1} 件、待っています。</div>`;
 }
 
-async function send(id) {
+async function send(id, kind) {
   const ta = document.getElementById("ans");
   const text = (ta && ta.value || "").trim();
-  if (!text) { document.getElementById("msg").textContent = "答えが空です。"; return; }
+  if (!text) { document.getElementById("msg").textContent = "まだ何も書いてありません。"; return; }
   sending = true;
-  document.getElementById("send").disabled = true;
+  document.getElementById("send").disabled = document.getElementById("way").disabled = true;
   document.getElementById("msg").textContent = "送っています…";
   try {
     const r = await fetch("/answer", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, text }) });
+      body: JSON.stringify({ id, text, kind }) });
     const a = await r.json();
-    if (!r.ok) { document.getElementById("msg").textContent = a.error || "送れませんでした"; }
+    if (!r.ok) { document.getElementById("msg").textContent = a.error || "送れませんでした"; document.getElementById("send").disabled = document.getElementById("way").disabled = false; }
     else { delete draftText[id]; }
-  } catch (e) { document.getElementById("msg").textContent = "机につながりません"; }
+  } catch (e) { document.getElementById("msg").textContent = "机につながりません"; document.getElementById("send").disabled = document.getElementById("way").disabled = false; }
   sending = false;
   await poll();
 }

@@ -25,7 +25,7 @@ python3 -c '
 import json, sys
 for line in sys.stdin:
     if line.strip():
-        print(json.loads(line)["id"])' <"$work/waiting" | sort -u >"$work/ids" || { say "could not read the queue; the next run tries again"; exit 1; }
+        o = json.loads(line); print(o["id"], o.get("again", 0), sep="-")' <"$work/waiting" | sort -u >"$work/ids" || { say "could not read the queue; the next run tries again"; exit 1; }
 touch "$work/told"; [ ! -f "$2" ] || sort -u "$2" >"$work/told"
 new="$(comm -23 "$work/ids" "$work/told" | wc -l)"; all="$(wc -l <"$work/ids")"
 

@@ -15,7 +15,7 @@ class Desk(BaseHTTPRequestHandler):
     def do_POST(self):
         o = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if refuse[0]: return self.give(502, {})
-        got.append((o["id"], o["text"])); self.give(200, {"ok": True})  # as with the real one, the question may be seen once more
+        got.append((o["id"], o["text"], o["kind"])); self.give(200, {"ok": True})  # as with the real one, the question may be seen once more
 
 
 def serve(h):
@@ -67,7 +67,7 @@ A = {"id": "ext-1", "text": "欲しかったからです。\n<b>", "time": 1}
 ok("the phone leaves an answer", tell({"put": {"answers": [A]}}), "ok"); time.sleep(6)
 ok("while the desk cannot send, nothing is said to be sent", (got, see()["done"]), ([], {}))
 refuse[0] = False
-ok("then it is sent, and the phone is told", (until(lambda: see()["done"] == {"ext-1": "sent"}), got), (True, [("ext-1", A["text"])]))
+ok("then it is sent, and the phone is told", (until(lambda: see()["done"] == {"ext-1": "sent"}), got), (True, [("ext-1", A["text"], "answer")]))
 ok("an answered question is not shown again", see()["waiting"], [])
 time.sleep(5); ok("it is sent once only", len(got), 1)
 B.kill(); B.wait(); state.update(trouble="まだ取りに行っていません", waiting=[])
@@ -75,5 +75,9 @@ tell({"put": {"answers": [A, {"id": "ext-2", "text": "二つ目"}]}}); B = bridg
 ok("after a restart: known answers stay known, and nothing is judged before the desk has looked", (see()["done"], len(got)), ({"ext-1": "sent"}, 1))
 state.update(trouble="", waiting=[])
 ok("a question that is not waiting any more is told as such", until(lambda: see()["done"].get("ext-2") == "gone"), True)
+state.update(waiting=[{"id": "ext-1-1", "name": "花子", "question": "なぜ？", "note": "戻りました", "draft": None}], taught={"question": "q", "answer": "a"})
+ok("the same question came back to him: it is shown again, with why; and he sees what the Ghost said", until(lambda: [(w["id"], w["note"]) for w in see()["waiting"]] == [("ext-1-1", "戻りました")]) and see()["taught"]["answer"], "a")
+tell({"put": {"answers": [{"id": "ext-1-1", "text": "理由を話せ", "kind": "approach"}]}})
+ok("a way to answer goes as a way, not as an answer", until(lambda: len(got) == 2) and got[1], ("ext-1-1", "理由を話せ", "approach"))
 ok("the log has no words of the talk", any(w in open(T + "/log").read() for w in ("欲し", "二つ目", "なぜ", private_words)), False)
 stop()

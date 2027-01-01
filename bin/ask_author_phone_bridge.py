@@ -76,7 +76,7 @@ def take(answers, state, desk, done, done_path):
             done[who] = "trying"
             remember(done_path, done)  # before: if this stops half-way, the next start still knows that it was sent
             try:
-                call(f"{desk}/answer", "POST", json.dumps({"id": who, "text": text}).encode(), {"Content-Type": "application/json"})
+                call(f"{desk}/answer", "POST", json.dumps({"id": who, "text": text, "kind": "approach" if a.get("kind") == "approach" else "answer"}).encode(), {"Content-Type": "application/json"})
             except OSError as e:
                 say(f"the desk did not take the answer to {who}: {e}; trying again")
                 continue
@@ -104,7 +104,7 @@ def run(key_path, desk, done_path):
             mine = a.get()
             answers = mine.get("answers", []) if isinstance(mine, dict) else []
             take([x for x in answers if isinstance(x, dict)], state, desk, done, done_path)
-            view = {"trouble": state["trouble"], "waiting": [w for w in state["waiting"] if done.get(w["id"]) != "sent"],
+            view = {"trouble": state["trouble"], "taught": state.get("taught"), "waiting": [w for w in state["waiting"] if done.get(w["id"]) != "sent"],
                     "done": {x["id"]: done[x["id"]] for x in answers if isinstance(x, dict) and done.get(x.get("id")) in ("sent", "gone")}}
             if view != told or time.time() - at > BEAT:
                 q.put({"time": int(time.time()), **view})

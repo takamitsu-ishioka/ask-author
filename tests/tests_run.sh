@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 if [ "${1:-}" = "" ]; then # start the parts, then show what each said
   O="$(mktemp -d)"; trap 'rm -rf "$O"' EXIT; Q=(); bad=0
-  for n in talk break limit cut teach lesson ghost queue shelf phone; do "tests/$(basename "$0")" "$n" >"$O/$n" 2>&1 & Q+=($!); done
+  for n in talk break limit cut teach lesson ghost queue far shelf phone; do "tests/$(basename "$0")" "$n" >"$O/$n" 2>&1 & Q+=($!); done
   for q in "${Q[@]}"; do wait "$q" || bad=1; done; cat "$O"/*; [ "$bad" = 0 ] && echo "all ok"; exit "$bad"
 fi
 if [ "$1" = phone ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; python3 tests/phone_try.py "$T" ../vital/server/vital_box.py; exit; fi
@@ -13,7 +13,7 @@ T="$(mktemp -d)"; P=(); trap 'kill "${P[@]}" 2>/dev/null || true; rm -rf "$T"' E
 # each part takes its ports from a range of its own: parts that start together must not get the same one
 port() { python3 -c '
 import random, socket, sys
-low = 21000 + 100 * "talk break limit cut teach lesson ghost queue".split().index(sys.argv[1])
+low = 21000 + 100 * "talk break limit cut teach lesson ghost queue far".split().index(sys.argv[1])
 for p in random.sample(range(low, low + 100), 100):
     with socket.socket() as s:
         try: s.bind(("127.0.0.1", p))
@@ -44,11 +44,36 @@ queue)  # production: the front mirrors an escalated question to a local queue; 
   is "an answer that came while the front was down reaches the visitor" "$(seen "$L")" "author 岩木山です。"
   down; front; is "and it is still there after another restart; the queue is swept" "$(seen "$L") $(ls "$T/q/asked" "$T/q/answered" | grep -c json || true)" "author 岩木山です。 0"
   is "a number nobody was given: nothing" "$(seen 0123456789abcdef0123456789abcdef)" "gone "
+  put() { printf '{"id":"%s","answer":"%s","how":"approach","time":"t"}' "$1" "$2" >"$T/q/answered/$1.json"; }; kept() { touch "$T/taught"; grep -c "$1" "$T/taught" || true; }
+  M=$(curl -s "${J[@]}" -d '{"question":"好きな川は","name":"花子"}' "http://127.0.0.1:$Fq/ask" | get 'o["id"]'); put "$M" 答えられない考え方; sleep 7
+  is "a way that did not work: the visitor still waits, nothing is learned, and it is back with why" "$(seen "$M")$(kept 答えられない)$(ls "$T/q/answered" | wc -l) $(get '[o["again"], "答えられない考え方" in o["note"]]' <"$T/q/asked/$M.json")" "asking 00 [1, True]"
+  down; front; put "$M" 川の名前を言え; sleep 7
+  is "a way that worked: the Ghost answers the visitor with it, and keeps it" "$(seen "$M") $(kept 川の名前) $(ls "$T/q/asked" "$T/q/answered" | grep -c json || true)" "taught 川の名前を言え 1 0"
+  X=$(curl -s "${J[@]}" -d '{"question":"好きな島は","name":"花子"}' "http://127.0.0.1:$Fq/ask" | get 'o["id"]'); down; mv "$T/taught" "$T/taught.was"; mkdir "$T/taught"; : >"$T/count"; export STUB_COUNT="$T/count"; front; put "$X" 島の名前を言え; sleep 12
+  is "the server cannot keep it: back to the author at once, and the AI is not asked over and over" "$(seen "$X")$(get 'o["again"]' <"$T/q/asked/$X.json") $(ls "$T/q/answered" | wc -l) $(($(wc -l <"$T/count") < 2))" "asking 1 0 1"
+  unset STUB_COUNT; down; rmdir "$T/taught"; mv "$T/taught.was" "$T/taught"; front
   from() { curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -H "X-Forwarded-For: $1" -d '{"question":"料金は"}' "http://127.0.0.1:$Fq/ask"; }
   for _ in $(seq 10); do from 203.0.113.1 >/dev/null; done
   is "one visitor used up his day; another can still ask; a made-up address does not help" "$(from 203.0.113.1) $(from 203.0.113.2) $(from "198.51.100.9, 203.0.113.1")" "429 200 429"
   is "the meter is each visitor's own" "$(for v in 1 2 3; do curl -s -H "X-Forwarded-For: 203.0.113.$v" "http://127.0.0.1:$Fq/quota" | get 'o["remaining"]'; done | xargs)" "0 9 10"
   is "and everyone's is counted apart" "$(curl -s -H "X-Forwarded-For: 203.0.113.3" "http://127.0.0.1:$Fq/quota" | get '[o["mine"], o["limit"], o["everyone"], o["limit_all"]]')" "[10, 10, 19, 30]"
+  ;;
+far)  # the production desk with the real scripts; ssh is a false one that stays on this PC
+  mkdir -p "$T/b" "$T/q/asked" "$T/q/answered" "$T/c"; printf '#!/usr/bin/env bash\nexec bash -c "${@: -1}"\n' >"$T/b/ssh"; printf '#!/usr/bin/env bash\nshift 4; exec "$@"\n' >"$T/b/sudo"; chmod +x "$T/b"/*; : >"$T/mine"; : >"$T/theirs"
+  Fq=$(port far); while [ "$Fq" = "$F" ] || [ "$Fq" = "$D" ]; do Fq=$(port far); done; Dq=$(port far); while [ "$Dq" = "$F" ] || [ "$Dq" = "$D" ] || [ "$Dq" = "$Fq" ]; do Dq=$(port far); done
+  bin/ask_author_front.sh "$Fq" tests/stub_answer.sh "$T/token" "$T/rec2" 10 30 "$T/theirs" "$T/q" 2>/dev/null & P+=($!)
+  PATH="$T/b:$PATH" bin/ask_author_queue_desk.sh "$Dq" "far:$T/q" "far:$T/c" "$PWD/tests/stub_draft.sh" "$T/mine" 1 2>/dev/null & P+=($!); up "$Fq"; up "$Dq"
+  put() { curl -s "${J[@]}" -d "{\"id\":\"$1\",\"text\":\"$2\",\"kind\":\"$3\"}" "http://127.0.0.1:$Dq/answer" >/dev/null; }; st() { curl -s "http://127.0.0.1:$Dq/state" | get "$1"; }; sees() { curl -s "http://127.0.0.1:$Fq/wait/$1" | get 'o["state"]+" "+o["answer"]'; }
+  new() { curl -s "${J[@]}" -d "{\"question\":\"$1\",\"name\":\"花子\"}" "http://127.0.0.1:$Fq/ask" | get 'o["id"]'; }; until_() { for _ in $(seq 60); do [ "$(st "$1" 2>/dev/null)" = True ] && return; sleep 0.3; done; }
+  K=$(new 好きな色は); until_ 'len(o["waiting"]) == 1'; put "$K" 答えられない考え方 approach
+  is "he teaches a way: he sees that the Ghost is at it" "$(st 'o["taught"]["answer"] == "" and not o["waiting"]')" True
+  until_ 'len(o["waiting"]) == 1'; is "it did not work: the question is back as a new one, with why" "$(st '[o["waiting"][0]["id"][-2:], "答えられない考え方" in o["waiting"][0]["note"], o["taught"]]') $(sees "$K")$(wc -l <"$T/mine")" "['-1', True, None] asking 0"
+  put "$K-1" 青と言え approach; until_ '(o["taught"] or {}).get("answer") == "青と言え"'
+  is "it worked: he sees what the visitor got, and both records keep the way" "$(sees "$K") $(st 'o["taught"]["answer"]') $(grep -c approach "$T/mine") $(grep -c approach "$T/theirs")" "taught 青と言え 青と言え 1 1"
+  Y=$(new 好きな花は); Z=$(new 好きな鳥は); until_ 'len(o["waiting"]) == 2'; put "$Y" 桜と言え approach; put "$Z" 白鳥です answer; for _ in $(seq 40); do grep -q 桜 "$T/mine" && break; sleep 0.3; done
+  is "he goes on to the next question at once: the way is kept all the same" "$(grep -c 桜 "$T/mine") $(sees "$Y")" "1 taught 桜と言え"
+  N=$(new 好きな海は); until_ 'len(o["waiting"]) == 1'; put "$N" 陸奥湾です answer; for _ in $(seq 30); do [ "$(sees "$N")" = "asking " ] || break; sleep 0.3; done
+  is "an answer goes as it is, and is not kept as a way" "$(sees "$N") $(st 'o["taught"]') $(wc -l <"$T/theirs")" "author 陸奥湾です None 2"
   ;;
 talk)
 is "known: the Ghost answers" "$(see "$(ask 料金は)")" "ghost 無料です。気が向いたら、ご寄付をお願いします。"

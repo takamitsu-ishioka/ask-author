@@ -1,5 +1,5 @@
 """The visitor's side. Not to be called by itself; see ask_author_front.sh."""
-import hashlib, html, json, os, re, secrets, subprocess, sys, threading, time
+import hashlib, html, json, os, re, secrets, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port, answer_cmd, token_file, record, page = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
@@ -67,7 +67,7 @@ def enqueue(k, i):  # production: an escalated question is also written to queue
     if not QUEUE:
         return
     try:
-        d = json.dumps({"id": k, "name": i["name"], "question": i["question"], "conversation_id": "ext-" + i["talk"], "time": i["time"], "kind": i["kind"]}, ensure_ascii=False)
+        d = json.dumps({"id": k, "name": i["name"], "question": i["question"], "conversation_id": "ext-" + i["talk"], "time": i["time"], "kind": i["kind"], **({"again": i["again"], "note": i["note"]} if i.get("again") else {})}, ensure_ascii=False)
         os.makedirs(os.path.join(QUEUE, "asked"), exist_ok=True)
         p = os.path.join(QUEUE, "asked", k + ".json"); old = os.umask(0o077)
         try:
@@ -88,10 +88,43 @@ def recall(k):  # production: a question the author has not answered yet outlive
         with open(p, encoding="utf-8") as f:
             o = json.load(f)
         items[k] = {"question": o["question"], "name": o["name"], "talk": o["conversation_id"][4:], "time": o["time"], "kind": o.get("kind", "unknown"),
-                    "at": time.monotonic() - max(0, time.time() - os.path.getmtime(p)), "state": "asking", "answer": ""}
+                    "at": time.monotonic() - max(0, time.time() - os.path.getmtime(p)), "state": "asking", "answer": "", "again": o.get("again", 0), "note": o.get("note", "")}
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return items[k]
+
+
+def approach(k, i, way):
+    """Not an answer but a way to answer: the demo ghost answers the waiting visitor again with it. What worked is kept for the next visitors too; if it did not, the question goes back to the author. True: delivered."""
+    i["notice"] = True  # the visitor is told that the Ghost is being taught
+    line = json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "question": i["question"], "answer": way, "type": "approach"}, ensure_ascii=False) + "\n"
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".jsonl") as f:  # first on a copy: what did not work is not learned
+        if os.path.exists(TAUGHT):
+            f.write(open(TAUGHT, encoding="utf-8").read())
+        f.write(line); f.flush()
+        try:
+            r = subprocess.run([answer_cmd, f.name, "ext-" + i["talk"], i["name"] or "訪問者"], input=i["question"], capture_output=True, text=True, timeout=180)
+            code, text = r.returncode, r.stdout
+        except subprocess.TimeoutExpired:
+            code, text = 1, ""
+    said = KIND.sub("", MARK.sub("", text).strip()).strip()
+    with LOCK:
+        if not code and said and not MARK.search(text):
+            with open(TAUGHT, "a", encoding="utf-8") as f:
+                f.write(line)
+            deliver(k, i, said, "taught")
+            return True
+        why = "AI に前払いしているお金が尽きていて、答え直せませんでした。" if code == 3 else "demo ghost が動かず、答え直せませんでした。" if code else "この考え方では、demo ghost はまだ答えられませんでした。"
+        give_back(k, i, why, way)
+    return False
+
+
+def give_back(k, i, why, way):  # the question goes back to the author, with why
+    i.update(notice=False, again=i.get("again", 0) + 1, note=f"{why}訪問者はまだ待っています。\nあなたが教えた考え方: {way}")
+    enqueue(k, i)
+
+
+TRIED = set()  # every way he teaches is given to the AI once: it costs money, so a failure is never repeated by itself
 
 
 def drain():  # production: answers the remote desk pushed into queue/answered/ are delivered to the waiting visitor
@@ -110,11 +143,26 @@ def drain():  # production: answers the remote desk pushed into queue/answered/ 
                 o = json.load(open(os.path.join(ans, name), encoding="utf-8"))
             except Exception:
                 o = None
+            back = False
             with LOCK:
                 i = recall(k)
-                if i and i["state"] == "asking" and isinstance(o, dict) and isinstance(o.get("answer"), str):
+                good = i and i["state"] == "asking" and isinstance(o, dict) and isinstance(o.get("answer"), str)
+                if good and o.get("how") != "approach":
                     deliver(k, i, o["answer"], "author")
-            for p in (os.path.join(QUEUE, "answered", name), os.path.join(QUEUE, "asked", name)):  # delivered, or answered before: clear the queue
+            if good and o.get("how") == "approach":  # the AI is asked outside the lock: other visitors go on
+                once = (k, str(o.get("time")), o["answer"])
+                if once in TRIED:  # only the clearing of the queue had failed
+                    back = True
+                else:
+                    TRIED.add(once)
+                    try:
+                        back = not approach(k, i, o["answer"].strip())
+                    except Exception:  # a full disk, for example
+                        with LOCK:
+                            back = i["state"] == "asking"
+                            if back:
+                                give_back(k, i, "サーバーで失敗し、答え直せませんでした。", o["answer"].strip())
+            for p in [os.path.join(QUEUE, "answered", name)] + ([] if back else [os.path.join(QUEUE, "asked", name)]):  # delivered, or answered before: clear the queue. Gone back to the author: it is asked again
                 try:
                     os.remove(p)
                 except OSError:
