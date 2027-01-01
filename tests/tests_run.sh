@@ -144,6 +144,8 @@ is "a taught answer is shown as an answer, an approach as a way to answer" "$(pr
 u() { python3 bin/ask_author_ghost.py "$1" <<<"$2" | tr '\n' '/'; }
 is "it guessed without the mark: ask" "$(u answer '「ライフレコーダー」という名前は、資料には書いてありません。「LifeLog」のことでしょうか。これは推測です。')" "資料には書いてありません。/[[ask_author]]/"
 is "it knows: left as it is" "$(u answer 'JibunDev は無償です。会員登録は要りません。')$(u draft '推測です。書いてありません。')" "JibunDev は無償です。会員登録は要りません。/推測です。書いてありません。/"
+is "it knows, and says beside it what is not written: left as it is" "$(u answer $'値段は、受け取った人が決めます。\n\n- 会社で使う条件は、資料には書いてありません。')" "値段は、受け取った人が決めます。//- 会社で使う条件は、資料には書いてありません。/"
+is "a guess further down: ask" "$(u answer $'名前は LifeLog です。\n\nこれは推測です。')" "資料には書いてありません。/[[ask_author]]/"
 is "a draft never asks" "$(g draft 知らない)" "【答えの案】知らない|index.md zz_author |10|ext-1|花子/"
 is "no money left: no answer, and the cost is noted" "$(g answer 止まれ)$(wc -l <"$T/u") $(tail -1 "$T/u" | grep -o 'exit=.*')" "4 exit=3 usage: cost_usd~0.01"
 ;;
