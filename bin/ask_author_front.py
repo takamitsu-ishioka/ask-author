@@ -165,10 +165,11 @@ class Front(BaseHTTPRequestHandler):
                 except Exception:
                     pass
             return self.give(404, {})
-        if self.path == "/quota":  # for the meter: how many this visitor can still ask today
+        if self.path == "/quota":  # for the meter: what is left today, of this visitor and of everyone; remaining: how many he can still ask (the smaller one)
             with LOCK:
                 today(); here()
-                return self.give(200, {"free": count["free"], "limit": EACH, "remaining": max(0, min(EACH - count["by"].get(self.who(), 0), ALL - count["all"])), "later": bool(QUEUE)})
+                mine, everyone = max(0, EACH - count["by"].get(self.who(), 0)), max(0, ALL - count["all"])
+                return self.give(200, {"free": count["free"], "limit": EACH, "mine": mine, "limit_all": ALL, "everyone": everyone, "remaining": min(mine, everyone), "later": bool(QUEUE)})
         if self.path == "/home/waiting":
             if not self.home():
                 return self.give(403, {})

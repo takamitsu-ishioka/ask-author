@@ -48,6 +48,7 @@ queue)  # production: the front mirrors an escalated question to a local queue; 
   for _ in $(seq 10); do from 203.0.113.1 >/dev/null; done
   is "one visitor used up his day; another can still ask; a made-up address does not help" "$(from 203.0.113.1) $(from 203.0.113.2) $(from "198.51.100.9, 203.0.113.1")" "429 200 429"
   is "the meter is each visitor's own" "$(for v in 1 2 3; do curl -s -H "X-Forwarded-For: 203.0.113.$v" "http://127.0.0.1:$Fq/quota" | get 'o["remaining"]'; done | xargs)" "0 9 10"
+  is "and everyone's is counted apart" "$(curl -s -H "X-Forwarded-For: 203.0.113.3" "http://127.0.0.1:$Fq/quota" | get '[o["mine"], o["limit"], o["everyone"], o["limit_all"]]')" "[10, 10, 19, 30]"
   ;;
 talk)
 is "known: the Ghost answers" "$(see "$(ask 料金は)")" "ghost 無料です。気が向いたら、ご寄付をお願いします。"

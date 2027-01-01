@@ -1,5 +1,5 @@
 // Put before the page: a false server and a false voice. The result goes into <pre id="result">.
-const sent = []; let voiced = null, starts = 0, askStatus = 200, quota = { free: false, limit: 10, remaining: 0 }, state = { state: "asking", answer: "", seconds: 4 };
+const sent = []; let voiced = null, starts = 0, askStatus = 200, quota = { free: false, limit: 10, mine: 10, limit_all: 30, everyone: 0, remaining: 0 }, state = { state: "asking", answer: "", seconds: 4 };
 window.fetch = async (p, o) => { if (o) sent.push(JSON.parse(o.body)); if (p === "/quota") return { ok: true, status: 200, json: async () => quota }; return { ok: o ? askStatus === 200 : true, status: o ? askStatus : 200, json: async () => (o ? { id: "a" } : { ...state }) }; };
 window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { voiced = this; starts++; } abort() {} };
 const res = (...a) => ({ results: a.map(([t, f]) => Object.assign([{ transcript: t }], { isFinal: f })) }), nap = (n) => new Promise((r) => setTimeout(r, n));
@@ -10,5 +10,5 @@ addEventListener("load", async () => { const out = [], is = (n, a, b) => out.pus
     state = { state: "author", answer: "<b>無料</b>です", seconds: 9 }; await nap(1200); is("the author's words, as they are", all(), "作者の答え(LIVE)<b>無料</b>ですこれに返信する"); is("what was said before stays", document.querySelector(".a").textContent, "答えを知らないので山田に問い合わせます。少々お待ちください。");
     g("talk").onclick(); voiced.onerror({ error: "aborted" }); await nap(1300); is("another window took the voice: no fight", starts + g("talk").textContent, "2声で書く"); g("f").requestSubmit(); await nap(50); is("an empty question is not sent", sent.length, 1);
     state = { state: "ghost", answer: "はい", seconds: 1 }; askStatus = 429; g("text").value = "あと一問"; g("f").requestSubmit(); await nap(120); is("the day's limit: told so", all().includes("今日の質問は、ここまでです"), true);
-    quota = { free: true, limit: 10, remaining: 0 }; await meter(); is("the author takes the limit off: the screen resumes at once", !!document.querySelector(".sys") && document.querySelector(".sys").textContent.includes("続けて聞けます"), true);
+    is("everyone's is used up, his own is not: two meters say so", document.getElementById("meter").textContent.replace(/\s+/g, "") === "あなた0/10全体30/30", true); quota = { free: true, limit: 10, mine: 0, limit_all: 30, everyone: 0, remaining: 0 }; await meter(); is("the author takes the limit off: the screen resumes at once", !!document.querySelector(".sys") && document.querySelector(".sys").textContent.includes("続けて聞けます"), true);
   } catch (e) { out.push("NG   " + e.stack); } const p = document.createElement("pre"); p.id = "result"; p.textContent = out.join("\n"); document.body.append(p); });
