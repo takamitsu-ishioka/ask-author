@@ -37,6 +37,13 @@ queue)  # production: the front mirrors an escalated question to a local queue; 
   is "the queue is swept after the answer is delivered" "$(ls "$T/q/asked" | wc -l) $(ls "$T/q/answered" | wc -l)" "0 0"
   kill "$FQ"; sleep 2; bin/ask_author_front.sh "$Fq" tests/stub_answer.sh "$T/token" "$T/rec2" 10 30 "$T/taught" "$T/q" 2>/dev/null & P+=($!); up "$Fq"  # the front restarts: memory is empty
   is "a visitor who left finds the answer after a restart (kept durably)" "$(curl -s "http://127.0.0.1:$Fq/wait/$K" | get 'o["state"]+" "+o["answer"]')" "author 青です。"
+  front() { bin/ask_author_front.sh "$Fq" tests/stub_answer.sh "$T/token" "$T/rec2" 10 30 "$T/taught" "$T/q" 2>/dev/null & FQ=$!; P+=($FQ); up "$Fq"; }; down() { kill "$FQ"; wait "$FQ" 2>/dev/null || true; }; seen() { curl -s "http://127.0.0.1:$Fq/wait/$1" | get 'o.get("state","gone")+" "+o.get("answer","")'; }
+  FQ=$!; L=$(curl -s "${J[@]}" -d '{"question":"好きな山は","name":"花子"}' "http://127.0.0.1:$Fq/ask" | get 'o["id"]'); down; front
+  is "the front restarts before the author answers: the visitor still waits, and is not told to ask again" "$(seen "$L")" "asking "
+  down; printf '{"id":"%s","answer":"岩木山です。","time":"t"}' "$L" > "$T/q/answered/$L.json"; front; sleep 6  # this time nobody looks before the answer is taken in
+  is "an answer that came while the front was down reaches the visitor" "$(seen "$L")" "author 岩木山です。"
+  down; front; is "and it is still there after another restart; the queue is swept" "$(seen "$L") $(ls "$T/q/asked" "$T/q/answered" | grep -c json || true)" "author 岩木山です。 0"
+  is "a number nobody was given: nothing" "$(seen 0123456789abcdef0123456789abcdef)" "gone "
   from() { curl -s -o /dev/null -w '%{http_code}' "${J[@]}" -H "X-Forwarded-For: $1" -d '{"question":"料金は"}' "http://127.0.0.1:$Fq/ask"; }
   for _ in $(seq 10); do from 203.0.113.1 >/dev/null; done
   is "one visitor used up his day; another can still ask; a made-up address does not help" "$(from 203.0.113.1) $(from 203.0.113.2) $(from "198.51.100.9, 203.0.113.1")" "429 200 429"

@@ -67,7 +67,7 @@ def enqueue(k, i):  # production: an escalated question is also written to queue
     if not QUEUE:
         return
     try:
-        d = json.dumps({"id": k, "name": i["name"], "question": i["question"], "conversation_id": "ext-" + i["talk"], "time": i["time"]}, ensure_ascii=False)
+        d = json.dumps({"id": k, "name": i["name"], "question": i["question"], "conversation_id": "ext-" + i["talk"], "time": i["time"], "kind": i["kind"]}, ensure_ascii=False)
         os.makedirs(os.path.join(QUEUE, "asked"), exist_ok=True)
         p = os.path.join(QUEUE, "asked", k + ".json"); old = os.umask(0o077)
         try:
@@ -78,6 +78,20 @@ def enqueue(k, i):  # production: an escalated question is also written to queue
             os.umask(old)
     except Exception as e:
         keep({"op": "enqueue_failed", "error": type(e).__name__})
+
+
+def recall(k):  # production: a question the author has not answered yet outlives the memory (the front restarted, or the item was pruned): read it back from queue/asked/
+    if k in items or not QUEUE or not re.fullmatch(r"[0-9a-f]{32}", k):
+        return items.get(k)
+    try:
+        p = os.path.join(QUEUE, "asked", k + ".json")
+        with open(p, encoding="utf-8") as f:
+            o = json.load(f)
+        items[k] = {"question": o["question"], "name": o["name"], "talk": o["conversation_id"][4:], "time": o["time"], "kind": o.get("kind", "unknown"),
+                    "at": time.monotonic() - max(0, time.time() - os.path.getmtime(p)), "state": "asking", "answer": ""}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return items[k]
 
 
 def drain():  # production: answers the remote desk pushed into queue/answered/ are delivered to the waiting visitor
@@ -97,10 +111,10 @@ def drain():  # production: answers the remote desk pushed into queue/answered/ 
             except Exception:
                 o = None
             with LOCK:
-                i = items.get(k)
+                i = recall(k)
                 if i and i["state"] == "asking" and isinstance(o, dict) and isinstance(o.get("answer"), str):
                     deliver(k, i, o["answer"], "author")
-            for p in (os.path.join(QUEUE, "answered", name), os.path.join(QUEUE, "asked", name)):  # whether delivered or stale (front restarted), clear the queue
+            for p in (os.path.join(QUEUE, "answered", name), os.path.join(QUEUE, "asked", name)):  # delivered, or answered before: clear the queue
                 try:
                     os.remove(p)
                 except OSError:
@@ -141,7 +155,7 @@ class Front(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/wait/([0-9a-f]{32})", self.path)
         if m:  # only the browser that asked knows this number
             with LOCK:
-                here(); i = items.get(m[1])
+                here(); i = recall(m[1])
                 if i:
                     return self.give(200, {"state": i["state"], "answer": i["answer"], "kind": i["kind"], "notice": TEACHING if i.get("notice") else THINKING if i.get("seen") else LOOKING if i["state"] == "asking" else "", "seconds": int(time.monotonic() - i["at"])})
             if DELIVERED:  # production: the item is gone from memory (pruned or the front restarted), but the delivered answer was kept
